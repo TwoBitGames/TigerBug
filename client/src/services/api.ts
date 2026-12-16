@@ -350,6 +350,7 @@ export const todoApi = {
         page?: number;
         limit?: number;
         date_range?: string;
+        today?: string;
     }) => {
         const query = new URLSearchParams();
         if (params?.status) query.append('status', params.status);
@@ -360,6 +361,7 @@ export const todoApi = {
         if (params?.page) query.append('page', params.page.toString());
         if (params?.limit) query.append('limit', params.limit.toString());
         if (params?.date_range) query.append('date_range', params.date_range);
+        if (params?.today) query.append('today', params.today);
 
         const queryString = query.toString();
         return get<{
@@ -370,6 +372,7 @@ export const todoApi = {
                 tomorrow: Post[];
                 thisWeek: Post[];
                 later: Post[];
+                earlier: Post[];
                 noDueDate: Post[];
             };
             projects: { id: number; name: string }[];

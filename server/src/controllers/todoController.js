@@ -2,6 +2,32 @@ const {Op} = require('sequelize');
 const sequelize = require('../config/database');
 const {Post, Project, User, PostVote} = require('../models/associations');
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const parseDay = (value) => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const day = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(value) ? day : null;
+};
+
+const getServerDay = () => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+};
+
+const addDays = (day, count) => new Date(day.getTime() + count * DAY_MS);
+
+const getDaysUntilDue = (dueDate, today) => Math.floor((new Date(dueDate).getTime() - today.getTime()) / DAY_MS);
+
+const getDueGroup = (task, today) => {
+    if (!task.due_date) return 'noDueDate';
+    const days = getDaysUntilDue(task.due_date, today);
+    if (days < 0) return task.status === 'Closed' ? 'earlier' : 'overdue';
+    if (days === 0) return 'today';
+    if (days === 1) return 'tomorrow';
+    return days <= 7 ? 'thisWeek' : 'later';
+};
+
 const getTodoTasks = async (req, res) => {
     try {
         if (!req.user) {
@@ -16,8 +42,11 @@ const getTodoTasks = async (req, res) => {
             search,
             page = 1,
             limit = 100,
-            date_range
+            date_range,
+            today: clientToday
         } = req.query;
+
+        const today = parseDay(clientToday) || getServerDay();
 
         const where = {
             assignee_id: req.user.id,
@@ -49,22 +78,16 @@ const getTodoTasks = async (req, res) => {
         }
 
         if (date_range) {
-            const now = new Date();
-            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            
             switch (date_range) {
                 case 'overdue':
                     where.due_date = {[Op.lt]: today};
+                    where[Op.and] = [{status: {[Op.ne]: 'Closed'}}];
                     break;
                 case 'today':
-                    const tomorrow = new Date(today);
-                    tomorrow.setDate(tomorrow.getDate() + 1);
-                    where.due_date = {[Op.between]: [today, tomorrow]};
+                    where.due_date = {[Op.gte]: today, [Op.lt]: addDays(today, 1)};
                     break;
                 case 'this_week':
-                    const nextWeek = new Date(today);
-                    nextWeek.setDate(nextWeek.getDate() + 7);
-                    where.due_date = {[Op.between]: [today, nextWeek]};
+                    where.due_date = {[Op.gte]: today, [Op.lt]: addDays(today, 8)};
                     break;
                 case 'no_due_date':
                     where.due_date = {[Op.is]: null};
@@ -169,42 +192,17 @@ const getTodoTasks = async (req, res) => {
             user_voted: post.votes?.some(vote => vote.user_id === req.user.id) || false,
         }));
 
-        const now = new Date();
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const nextWeek = new Date(today);
-        nextWeek.setDate(nextWeek.getDate() + 7);
-
         const groupedTasks = {
             overdue: [],
             today: [],
             tomorrow: [],
             thisWeek: [],
             later: [],
+            earlier: [],
             noDueDate: []
         };
 
-        postsWithVotes.forEach(post => {
-            if (!post.due_date) {
-                groupedTasks.noDueDate.push(post);
-            } else {
-                const dueDate = new Date(post.due_date);
-                const dueDateOnly = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate());
-
-                if (dueDateOnly < today && post.status !== 'Closed') {
-                    groupedTasks.overdue.push(post);
-                } else if (dueDateOnly.getTime() === today.getTime()) {
-                    groupedTasks.today.push(post);
-                } else if (dueDateOnly.getTime() === tomorrow.getTime()) {
-                    groupedTasks.tomorrow.push(post);
-                } else if (dueDateOnly <= nextWeek) {
-                    groupedTasks.thisWeek.push(post);
-                } else {
-                    groupedTasks.later.push(post);
-                }
-            }
-        });
+        postsWithVotes.forEach(post => groupedTasks[getDueGroup(post, today)].push(post));
 
         let overdueCount = 0;
         let todayCount = 0;
@@ -220,17 +218,11 @@ const getTodoTasks = async (req, res) => {
                 }
             }
 
-            if (task.due_date) {
-                const dueDate = new Date(task.due_date);
-                const dueDateOnly = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate());
-
-                if (dueDateOnly < today && task.status !== 'Closed') {
-                    overdueCount++;
-                } else if (dueDateOnly.getTime() === today.getTime() && task.status !== 'Closed') {
-                    todayCount++;
-                } else if (dueDateOnly <= nextWeek && task.status !== 'Closed') {
-                    thisWeekCount++;
-                }
+            if (task.status !== 'Closed') {
+                const group = getDueGroup(task, today);
+                if (group === 'overdue') overdueCount++;
+                else if (group === 'today') todayCount++;
+                else if (group === 'tomorrow' || group === 'thisWeek') thisWeekCount++;
             }
         });
 

@@ -63,7 +63,7 @@ const TaskCard = ({post, isUpdating, onVote, onStatusChange}: TaskActions & {pos
                         <span>{post.Project?.name}</span>
                         {post.due_date && (
                             <span className={cn('flex items-center gap-1', isOverdue && 'font-medium text-destructive')} title={formatDueDate(post.due_date)}>
-                                <Calendar className="size-3"/>{describeDueDate(post.due_date)}
+                                <Calendar className="size-3"/>{isClosed ? formatDueDate(post.due_date) : describeDueDate(post.due_date)}
                             </span>
                         )}
                         {!!post.story_points && <span className="flex items-center gap-1" title="Story points"><Target className="size-3"/>{post.story_points}</span>}

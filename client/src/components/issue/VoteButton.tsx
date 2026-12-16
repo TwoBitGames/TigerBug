@@ -11,6 +11,12 @@ interface VoteButtonProps {
     className?: string;
 }
 
+const COUNT_VARIANTS = {
+    enter: (voted: boolean) => ({y: voted ? 14 : -14, opacity: 0}),
+    center: {y: 0, opacity: 1},
+    exit: (voted: boolean) => ({y: voted ? -14 : 14, opacity: 0}),
+};
+
 export const VoteButton = ({count, voted, onToggle, orientation = 'vertical', className}: VoteButtonProps) => (
     <m.button
         type="button"
@@ -32,17 +38,24 @@ export const VoteButton = ({count, voted, onToggle, orientation = 'vertical', cl
             className
         )}
     >
-        <m.span animate={{y: voted ? [0, -4, 0] : 0}} transition={{duration: 0.3}} className="flex">
+        <m.span
+            initial={false}
+            animate={voted ? {y: [0, -6, 0], scale: [1, 1.2, 1]} : {y: 0, scale: 1}}
+            transition={{duration: 0.35}}
+            className="flex"
+        >
             <ArrowBigUp className={cn('size-5', voted && 'fill-current')}/>
         </m.span>
         <span className="relative inline-flex h-4 min-w-4 items-center justify-center overflow-hidden">
-            <AnimatePresence mode="popLayout" initial={false}>
+            <AnimatePresence mode="popLayout" initial={false} custom={voted}>
                 <m.span
                     key={count}
-                    initial={{y: voted ? 12 : -12, opacity: 0}}
-                    animate={{y: 0, opacity: 1}}
-                    exit={{y: voted ? -12 : 12, opacity: 0}}
-                    transition={{duration: 0.18}}
+                    custom={voted}
+                    variants={COUNT_VARIANTS}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{duration: 0.22}}
                 >
                     {count}
                 </m.span>

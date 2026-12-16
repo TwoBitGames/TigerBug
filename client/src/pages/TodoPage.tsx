@@ -24,6 +24,7 @@ import {useDebounce} from '../hooks/use-debounce';
 import {useDocumentTitle} from '../hooks/use-document-title';
 import {useVote} from '../hooks/use-vote';
 import {postsApi, todoApi} from '../services/api';
+import {toDateString} from '../lib/dates';
 import {cn} from '../lib/utils';
 import type {Post} from '../types';
 
@@ -33,6 +34,7 @@ const SECTIONS = [
     {key: 'tomorrow', title: 'Due tomorrow', dot: 'bg-amber-500'},
     {key: 'thisWeek', title: 'This week', dot: 'bg-blue-500'},
     {key: 'later', title: 'Later', dot: 'bg-slate-500'},
+    {key: 'earlier', title: 'Earlier', dot: 'bg-slate-400'},
     {key: 'noDueDate', title: 'No due date', dot: 'bg-slate-400'},
 ] as const;
 
@@ -44,6 +46,7 @@ interface TodoData {
         tomorrow: Post[];
         thisWeek: Post[];
         later: Post[];
+        earlier: Post[];
         noDueDate: Post[];
     };
     projects: { id: number; name: string }[];
@@ -102,6 +105,7 @@ export const TodoPage = () => {
                 sort: sortBy,
                 search: debouncedSearchQuery,
                 date_range: dateRangeFilter === 'all' ? undefined : dateRangeFilter,
+                today: toDateString(new Date()),
                 limit: 1000,
             });
             if (request !== latestRequest.current) return;
