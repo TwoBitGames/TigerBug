@@ -63,7 +63,7 @@ exception_unhandled_handler(function(ex) {
 
 ## Godot
 
-The Godot addon catches script errors with their stack trace and sends them to TigerBug. It needs Godot 4.5 or newer.
+The Godot addon catches errors in your game and sends them to TigerBug. What it can catch depends on [how you export](#what-is-caught). It needs Godot 4.5 or newer.
 
 ### Install the addon
 
@@ -72,7 +72,7 @@ The Godot addon catches script errors with their stack trace and sends them to T
 
 Enabling the plugin adds the `TigerCrashReporter` autoload, which you can use from any script.
 
-### Catch script errors
+### Catch errors
 
 Call this once when your game starts, for example in `_ready()` of your main scene:
 
@@ -83,7 +83,7 @@ func _ready() -> void:
 	TigerCrashReporter.catch_errors()
 ```
 
-The addon sends the first script error of each run. The version comes from **Application → Config → Version** in your project settings.
+The addon sends the first script error or `push_error()` call of each run. The version comes from **Application → Config → Version** in your project settings.
 
 When you start the game from the editor, the debugger may pause it on a script error. Press **Continue** to send the report.
 
@@ -102,15 +102,44 @@ func _on_crash(report: String) -> void:
 
 `ask_player_what_happened()` stands for your own dialog.
 
-### Export your game
+### What is caught
+
+| | Editor | Export with debug | Release export |
+|---|--------|-------------------|----------------|
+| Script errors, such as a call on `null` | Yes | Yes | No |
+| `push_error()` | Yes | Yes | Yes |
+| Hard crashes, if enabled | No | Yes | Yes |
+| `send_report()` | Yes | Yes | Yes |
 
 ::: warning
-Godot removes most script error checks from release builds. Calling a function on `null` or reading past the end of an array is silently ignored there, so `catch_errors()` has nothing to catch.
+Godot removes most script error checks from release builds. A call on `null` or reading past the end of an array is silently skipped there, so no addon can catch it.
 :::
 
-To catch script errors from players, export with **Export With Debug** enabled. `send_report()` works in every build, so you can also call it where your game detects a problem.
+There are two ways to get errors from your players:
 
-Crashes of the engine itself, such as a segmentation fault, are not reported in any build.
+- Export with **Export With Debug** enabled. All script errors are caught, but the game runs somewhat slower. This works well for playtests and demos.
+- Use a release export and call `push_error()` where your code notices a problem:
+
+```gdscript
+if save_data.is_empty():
+	push_error("Save file is broken")
+```
+
+To get a stack trace for `push_error()` in release exports, enable **Debug → Settings → GDScript → Always Track Call Stacks** in your project settings. You need to turn on **Advanced Settings** to see it.
+
+### Detect hard crashes
+
+A hard crash ends the whole game at once, for example when you divide an integer by zero in a release export. The addon can notice this on the next start. This is off by default:
+
+```gdscript
+func _ready() -> void:
+	TigerCrashReporter.catch_errors()
+	TigerCrashReporter.detect_hard_crashes()
+```
+
+The addon reports "The game closed unexpectedly" with the version that crashed. There is no stack trace, because the game was already gone.
+
+These reports can be false alarms. Ending the game in the task manager, a power cut or starting the game twice at the same time looks the same as a crash.
 
 ### Autoload reference
 
@@ -119,7 +148,8 @@ Crashes of the engine itself, such as a segmentation fault, are not reported in 
 | `set_server(url)` | Sets the address of your TigerBug server, including `http://` or `https://` |
 | `set_project_id(project_id)` | Sets the project that receives the reports |
 | `set_version(version)` | Replaces the version from the project settings |
-| `catch_errors(handler)` | Catches the first script error and sends it, or passes the report to the optional `handler` |
+| `catch_errors(handler)` | Catches the first error and sends it, or passes the report to the optional `handler` |
+| `detect_hard_crashes()` | Reports on the next start if the game did not close properly |
 | `send_report(crash_data, user_story)` | Sends a report, with an optional text about what the player was doing |
 | `report_completed(request_id, success, response)` | Signal, emitted when the server has answered or the request has failed |
 
