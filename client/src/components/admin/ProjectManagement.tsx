@@ -1,4 +1,4 @@
-import {useState, useEffect} from 'react';
+import {useState, useEffect, useRef} from 'react';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../ui/card';
 import {Button} from '../ui/button';
 import {Input} from '../ui/input';
@@ -10,7 +10,8 @@ import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Dia
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '../ui/dropdown-menu';
 import {ProjectLogo} from '../ui/project-logo';
 import {LabelInput} from '../ui/label-input';
-import {PageLoader} from '../ui/states';
+import {AdminSectionSkeleton, TableSkeleton} from '../ui/skeletons';
+import {ADMIN_SECTIONS} from './sections';
 import {FadeIn} from '../motion';
 import {AdminPage} from './AdminPage';
 import {useProjects} from '../../contexts/ProjectsContext';
@@ -43,6 +44,7 @@ export const ProjectManagement = () => {
     const [selectedProject, setSelectedProject] = useState<Project | null>(null);
     const [projectMembers, setProjectMembers] = useState<ProjectMembership[]>([]);
     const [membersLoading, setMembersLoading] = useState(false);
+    const latestMembersRequest = useRef(0);
     const [newProject, setNewProject] = useState<CreateProjectData>(EMPTY_PROJECT);
     const [editingProject, setEditingProject] = useState<Project | null>(null);
     const [editProjectData, setEditProjectData] = useState<CreateProjectData>(EMPTY_PROJECT);
@@ -94,15 +96,19 @@ export const ProjectManagement = () => {
     }, [userSearchTerm, projectMembers]);
 
     const loadProjectMembers = async (project: Project) => {
+        const request = ++latestMembersRequest.current;
+        setSelectedProject(project);
         setMembersLoading(true);
         try {
             const data = await adminApi.getProjectMembers(project.id);
-            setProjectMembers(data.members);
-            setSelectedProject(project);
+            if (request === latestMembersRequest.current) setProjectMembers(data.members);
         } catch (error) {
             console.error('Failed to load project members:', error);
+            if (request !== latestMembersRequest.current) return;
+            setSelectedProject(null);
+            toast('The team could not be loaded', {variant: 'destructive'});
         } finally {
-            setMembersLoading(false);
+            if (request === latestMembersRequest.current) setMembersLoading(false);
         }
     };
 
@@ -284,13 +290,12 @@ export const ProjectManagement = () => {
     };
 
     if (loading) {
-        return <PageLoader/>;
+        return <AdminSectionSkeleton section="projects"/>;
     }
 
     return (
         <AdminPage
-            title="Projects"
-            description="One project per game. Select one to manage its team."
+            {...ADMIN_SECTIONS.projects}
             actions={(
                 <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
                     <DialogTrigger asChild>
@@ -656,9 +661,7 @@ export const ProjectManagement = () => {
                     </CardHeader>
                     <CardContent>
                         {membersLoading ? (
-                            <div className="flex items-center justify-center py-8">
-                                <div>Loading members...</div>
-                            </div>
+                            <TableSkeleton label="Loading members" rows={3}/>
                         ) : projectMembers.length > 0 ? (
                             <div className="overflow-x-auto"><Table>
                                 <TableHeader>

@@ -3,11 +3,12 @@ import {FolderPlus} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {useBranding} from '../contexts/BrandingContext';
 import {useProjects} from '../contexts/ProjectsContext';
+import {readBannerSize, rememberBannerSize} from '../lib/branding-cache';
 import {useDocumentTitle} from '../hooks/use-document-title';
 import {ProjectList} from '../components/ProjectList';
 import {Button} from '../components/ui/button';
 import {EmptyState, ErrorState} from '../components/ui/states';
-import {Skeleton} from '../components/ui/skeleton';
+import {ProjectGridSkeleton} from '../components/ui/skeletons';
 
 export const HomePage = () => {
     const {isAuthenticated, isLoading: isAuthLoading, user} = useAuth();
@@ -21,6 +22,8 @@ export const HomePage = () => {
                 <img
                     src={brandingConfig.banner_url}
                     alt={`${brandingConfig.app_name} banner`}
+                    {...readBannerSize(brandingConfig.banner_url)}
+                    onLoad={({currentTarget}) => rememberBannerSize(brandingConfig.banner_url!, currentTarget)}
                     className="mx-auto mb-10 max-h-64 w-full rounded-xl object-cover md:w-4/5"
                 />
             )}
@@ -33,9 +36,7 @@ export const HomePage = () => {
             </div>
 
             {isLoading ? (
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {[0, 1, 2].map((i) => <Skeleton key={i} className="h-32 rounded-xl"/>)}
-                </div>
+                <ProjectGridSkeleton/>
             ) : hasError && projects.length === 0 ? (
                 <ErrorState title="Projects could not be loaded" onRetry={refreshProjects}/>
             ) : projects.length === 0 ? (

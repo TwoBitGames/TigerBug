@@ -3,7 +3,8 @@ import {useParams, useNavigate} from 'react-router-dom';
 import {Bug} from 'lucide-react';
 import {crashReportsApi, projectsApi} from '@/services/api';
 import {Button} from '@/components/ui/button';
-import {EmptyState, ErrorState, ListSkeleton, PageLoader} from '@/components/ui/states';
+import {CrashReportsSkeleton} from '@/components/ui/skeletons';
+import {EmptyState, ErrorState} from '@/components/ui/states';
 import {useAuth} from '@/contexts/AuthContext';
 import {useDialog} from '@/contexts/DialogContext';
 import {useDebounce} from '@/hooks/use-debounce';
@@ -113,11 +114,13 @@ export const CrashReportsPage = () => {
 
         try {
             setLoadingDetails(true);
+            setSelectedCrash(null);
+            setShowDetailDialog(true);
             const details = await crashReportsApi.getById(parseInt(projectId), crash.id);
             setSelectedCrash(details);
-            setShowDetailDialog(true);
         } catch (error) {
             console.error('Failed to load crash details:', error);
+            setShowDetailDialog(false);
             toast('Failed to load crash details', {variant: 'destructive'});
         } finally {
             setLoadingDetails(false);
@@ -246,7 +249,7 @@ export const CrashReportsPage = () => {
 
     const totalCount = Object.values(statusCounts).reduce((sum, count) => sum + count, 0);
 
-    if (isAuthLoading) return <PageLoader/>;
+    if (isAuthLoading) return <CrashReportsSkeleton/>;
     if (!isAuthenticated) {
         return (
             <EmptyState
@@ -262,7 +265,7 @@ export const CrashReportsPage = () => {
             ? <EmptyState icon={<Bug/>} title="No access to crash reports" description="Only members of this project can see them."/>
             : <ErrorState title="Crash reports could not be loaded" onRetry={loadCrashReports}/>;
     }
-    if (initialLoading) return <div className="container py-6"><ListSkeleton/></div>;
+    if (initialLoading) return <CrashReportsSkeleton/>;
 
     return (
         <div className="container mx-auto py-6 space-y-6">

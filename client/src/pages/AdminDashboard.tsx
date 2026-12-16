@@ -1,16 +1,19 @@
-import {Outlet} from 'react-router-dom';
+import {Outlet, useLocation} from 'react-router-dom';
 import {Shield} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {useDocumentTitle} from '../hooks/use-document-title';
 import {AdminLayout} from '../components/admin/AdminLayout';
+import {getAdminSection} from '../components/admin/sections';
 import {Button} from '../components/ui/button';
-import {EmptyState, PageLoader} from '../components/ui/states';
+import {AdminSkeleton} from '../components/ui/skeletons';
+import {EmptyState} from '../components/ui/states';
 
 export const AdminDashboard = () => {
     const {user, isLoading, setLoginOpen} = useAuth();
+    const {pathname} = useLocation();
     useDocumentTitle('Admin');
 
-    if (isLoading) return <PageLoader/>;
+    if (isLoading) return <AdminSkeleton section={getAdminSection(pathname)}/>;
 
     if (!user?.is_admin) {
         return (

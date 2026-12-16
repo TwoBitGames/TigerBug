@@ -4,23 +4,25 @@ import {NavigationRouter} from './NavigationRouter';
 import {Footer} from './Footer';
 import {LoginDialog} from './LoginDialog';
 import {FadeIn} from './motion';
-import {PageLoader} from './ui/states';
+import {RouteSkeleton} from './RouteSkeleton';
 import {ViewModeProvider} from '../contexts/ViewModeContext';
+import {usePagePreloading} from '../hooks/use-page-preloading';
 
 export const Layout = () => {
-    const {pathname} = useLocation();
+    const {pathname, key} = useLocation();
     const pageKey = pathname.startsWith('/admin') ? '/admin' : pathname;
+    usePagePreloading();
 
     return (
         <ViewModeProvider>
             <div className="flex min-h-screen flex-col bg-background text-foreground">
                 <NavigationRouter/>
                 <div className="flex-1">
-                    <Suspense fallback={<PageLoader/>}>
-                        <FadeIn key={pageKey}>
+                    <FadeIn key={pageKey} skipInitial={key === 'default'}>
+                        <Suspense fallback={<RouteSkeleton pathname={pathname}/>}>
                             <Outlet/>
-                        </FadeIn>
-                    </Suspense>
+                        </Suspense>
+                    </FadeIn>
                 </div>
                 <Footer/>
             </div>

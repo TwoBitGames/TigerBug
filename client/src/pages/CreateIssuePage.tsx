@@ -3,7 +3,8 @@ import {useNavigate, useParams, useSearchParams} from 'react-router-dom';
 import {LogIn} from 'lucide-react';
 import {CreateIssue} from '../components/CreateIssue';
 import {Button} from '../components/ui/button';
-import {EmptyState, ErrorState, PageLoader} from '../components/ui/states';
+import {CreateIssueSkeleton} from '../components/ui/skeletons';
+import {EmptyState, ErrorState} from '../components/ui/states';
 import {useAuth} from '../contexts/AuthContext';
 import {useDialog} from '../contexts/DialogContext';
 import {useProjects} from '../contexts/ProjectsContext';
@@ -51,7 +52,7 @@ export const CreateIssuePage = () => {
         navigate(`/projects/${selectedProjectId}/issues/${created.id}`, {replace: true});
     };
 
-    if (isAuthLoading || isLoadingProjects) return <PageLoader/>;
+    if (isAuthLoading || isLoadingProjects) return <CreateIssueSkeleton/>;
 
     if (!user) {
         return (
@@ -65,7 +66,7 @@ export const CreateIssuePage = () => {
     }
 
     if (parentFailed) return <ErrorState title="The parent issue could not be loaded" onRetry={loadParent}/>;
-    if (parentId && !parentIssue) return <PageLoader/>;
+    if (parentId && !parentIssue) return <CreateIssueSkeleton/>;
 
     const availableProjects = projects.filter((project) =>
         user.is_admin || !project.disable_issue_creation || memberProjectIds.includes(project.id));

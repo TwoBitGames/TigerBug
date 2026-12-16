@@ -6,7 +6,7 @@ import {Label} from '../components/ui/label';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../components/ui/card';
 import {authApi} from '../services/api';
 import {useAuth} from '../contexts/AuthContext';
-import {Mail, Clock, RefreshCw, ArrowLeft} from 'lucide-react';
+import {Loader2, Mail, Clock, RefreshCw, ArrowLeft} from 'lucide-react';
 
 export const EmailVerificationPage = () => {
     const [searchParams] = useSearchParams();
@@ -161,8 +161,7 @@ export const EmailVerificationPage = () => {
                                     size="lg"
                                 >
                                     {isLoading ? (
-                                        <div
-                                            className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+                                        <Loader2 className="animate-spin"/>
                                     ) : (
                                         'Verify Email'
                                     )}

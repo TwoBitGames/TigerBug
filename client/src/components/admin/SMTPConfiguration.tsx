@@ -4,7 +4,8 @@ import {Button} from '../ui/button';
 import {Input} from '../ui/input';
 import {Label} from '../ui/label';
 import {Switch} from '../ui/switch';
-import {PageLoader} from '../ui/states';
+import {AdminSectionSkeleton} from '../ui/skeletons';
+import {ADMIN_SECTIONS} from './sections';
 import {AdminPage} from './AdminPage';
 import {useDialog} from '../../contexts/DialogContext';
 import {adminApi} from '../../services/api';
@@ -73,11 +74,11 @@ export const SMTPConfiguration = () => {
     };
 
     if (loading) {
-        return <PageLoader/>;
+        return <AdminSectionSkeleton section="smtp"/>;
     }
 
     return (
-        <AdminPage title="Email" description="The mail server for verification codes, password resets and notifications.">
+        <AdminPage {...ADMIN_SECTIONS.smtp}>
             <Card>
                 <CardHeader>
                     <CardTitle>Email Server Settings</CardTitle>

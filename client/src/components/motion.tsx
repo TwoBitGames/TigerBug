@@ -20,12 +20,13 @@ interface FadeInProps {
     children: ReactNode;
     className?: string;
     index?: number;
+    skipInitial?: boolean;
 }
 
-export const FadeIn = ({children, className, index = 0}: FadeInProps) => (
+export const FadeIn = ({children, className, index = 0, skipInitial = false}: FadeInProps) => (
     <m.div
         className={className}
-        initial={{opacity: 0, y: 6}}
+        initial={skipInitial ? false : {opacity: 0, y: 6}}
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.22, ease: EASE_OUT, delay: Math.min(index, 10) * 0.02}}
     >

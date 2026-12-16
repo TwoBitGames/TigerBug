@@ -5,7 +5,9 @@ import {Button} from '../ui/button';
 import {Card} from '../ui/card';
 import {Input} from '../ui/input';
 import {Pagination} from '../ui/pagination';
-import {EmptyState, ErrorState, ListSkeleton} from '../ui/states';
+import {TableSkeleton} from '../ui/skeletons';
+import {EmptyState, ErrorState} from '../ui/states';
+import {ADMIN_SECTIONS} from './sections';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '../ui/table';
 import {UserAvatar} from '../ui/user-avatar';
 import {AdminPage} from './AdminPage';
@@ -72,8 +74,7 @@ export const UserManagement = () => {
 
     return (
         <AdminPage
-            title="Users"
-            description="Find accounts and decide who may administrate the system."
+            {...ADMIN_SECTIONS.users}
             actions={(
                 <div className="relative w-full sm:w-64">
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
@@ -92,7 +93,7 @@ export const UserManagement = () => {
             )}
         >
             {hasError && !data ? <ErrorState title="Users could not be loaded" onRetry={loadUsers}/>
-                : !data ? <ListSkeleton className="h-14"/>
+                : !data ? <TableSkeleton label="Loading users"/>
                 : data.users.length === 0 ? <EmptyState icon={<Search/>} title="No users found" description={`Nobody matches "${debouncedSearch}".`}/>
                 : (
                     <div className={cn('space-y-4 transition-opacity', isFetching && 'opacity-60')}>

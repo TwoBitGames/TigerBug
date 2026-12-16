@@ -8,7 +8,8 @@ import {Input} from './ui/input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from './ui/select';
 import {SegmentedControl} from './ui/segmented-control';
 import {Pagination} from './ui/pagination';
-import {EmptyState, ErrorState, ListSkeleton} from './ui/states';
+import {BoardSkeleton, IssueRowsSkeleton} from './ui/skeletons';
+import {EmptyState, ErrorState} from './ui/states';
 import {ProjectLogo} from './ui/project-logo';
 import {FadeIn} from './motion';
 import {IssueBoardCard, IssueRow} from './issue/IssueRow';
@@ -337,7 +338,7 @@ export const IssueList = ({project}: {project: Project}) => {
             {hasError && !result ? (
                 <ErrorState title="Issues could not be loaded" onRetry={load}/>
             ) : !list && !board ? (
-                <ListSkeleton/>
+                isBoard ? <BoardSkeleton/> : <IssueRowsSkeleton/>
             ) : isEmpty ? (
                 isFiltered ? (
                     <EmptyState

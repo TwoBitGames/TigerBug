@@ -21,7 +21,7 @@ import {EditIssueSheet} from './issue/EditIssueSheet';
 import {SubIssues} from './issue/SubIssues';
 import {isImageFile, isTextFile} from './issue/fileUtils';
 import {Button} from './ui/button';
-import {Skeleton} from './ui/skeleton';
+import {CommentsSkeleton, IssueDetailSkeleton} from './ui/skeletons';
 import {EmptyState, ErrorState} from './ui/states';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from './ui/tabs';
 
@@ -52,7 +52,8 @@ export const IssueDetail = ({
 
     const [issue, setIssue] = useState<Post | null>(null);
     const [loadError, setLoadError] = useState<'missing' | 'failed' | null>(null);
-    const [comments, setComments] = useState<Comment[]>([]);
+    const [comments, setComments] = useState<Comment[] | null>(null);
+    const [commentsFailed, setCommentsFailed] = useState(false);
     const [projectMembers, setProjectMembers] = useState<User[]>([]);
     const [revision, setRevision] = useState(0);
 
@@ -83,10 +84,12 @@ export const IssueDetail = ({
     }, [projectId, issueId]);
 
     const loadComments = useCallback(async () => {
+        setCommentsFailed(false);
         try {
             setComments(await commentsApi.getAll(projectId, issueId));
         } catch (error) {
             console.error('Failed to load comments:', error);
+            setCommentsFailed(true);
         }
     }, [projectId, issueId]);
 
@@ -220,11 +223,7 @@ export const IssueDetail = ({
             );
         }
         return (
-            <div role="status" aria-label="Loading issue" className="space-y-6">
-                <Skeleton className="h-8 w-36"/>
-                <Skeleton className="h-64 rounded-xl"/>
-                <Skeleton className="h-40 rounded-xl"/>
-            </div>
+            <IssueDetailSkeleton/>
         );
     }
 
@@ -272,7 +271,7 @@ export const IssueDetail = ({
                 <TabsList className="cursor-pointer">
                     <TabsTrigger value="comments" className="flex items-center gap-2 cursor-pointer">
                         <MessageSquare className="h-4 w-4"/>
-                        Comments ({comments.length})
+                        Comments {comments && `(${comments.length})`}
                     </TabsTrigger>
                     {isAuthenticated && (
                         <TabsTrigger value="activities" className="flex items-center gap-2 cursor-pointer">
@@ -283,7 +282,7 @@ export const IssueDetail = ({
                 </TabsList>
 
                 <TabsContent value="comments" className="space-y-4">
-                    <CommentsList
+                    {comments ? <CommentsList
                         comments={comments}
                         editingComment={editingComment}
                         editCommentText={editCommentText}
@@ -293,7 +292,9 @@ export const IssueDetail = ({
                         onDeleteComment={handleDeleteComment}
                         onAttachmentClick={handleAttachmentClick}
                         onDownloadAttachment={handleDownloadAttachment}
-                    />
+                    /> : commentsFailed
+                        ? <ErrorState title="The comments could not be loaded" onRetry={loadComments}/>
+                        : <CommentsSkeleton/>}
 
                     {isAuthenticated ? (
                         <CommentForm

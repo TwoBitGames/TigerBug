@@ -1,23 +1,15 @@
 import {Suspense} from 'react';
 import type {ReactNode} from 'react';
 import {Link, useLocation} from 'react-router-dom';
-import {FolderKanban, Key, Mail, Palette, Users} from 'lucide-react';
 import * as m from 'motion/react-m';
 import {FadeIn} from '../motion';
-import {PageLoader} from '../ui/states';
+import {AdminSectionSkeleton} from '../ui/skeletons';
+import {ADMIN_SECTIONS, getAdminSection} from './sections';
 import {cn} from '@/lib/utils';
-
-const SECTIONS = [
-    {path: '/admin/users', label: 'Users', icon: Users},
-    {path: '/admin/projects', label: 'Projects', icon: FolderKanban},
-    {path: '/admin/branding', label: 'Branding', icon: Palette},
-    {path: '/admin/smtp', label: 'Email', icon: Mail},
-    {path: '/admin/oauth', label: 'OAuth', icon: Key},
-];
 
 export const AdminLayout = ({children}: {children: ReactNode}) => {
     const {pathname} = useLocation();
-    const active = SECTIONS.find(({path}) => pathname.startsWith(path)) || SECTIONS[0];
+    const section = getAdminSection(pathname);
 
     return (
         <div className="container flex flex-col gap-6 py-6 md:flex-row md:gap-10">
@@ -25,8 +17,8 @@ export const AdminLayout = ({children}: {children: ReactNode}) => {
                 aria-label="Admin settings"
                 className="-mx-4 flex shrink-0 gap-1 overflow-x-auto px-4 md:sticky md:top-20 md:mx-0 md:w-48 md:flex-col md:self-start md:px-0"
             >
-                {SECTIONS.map(({path, label, icon: Icon}) => {
-                    const isActive = path === active.path;
+                {Object.values(ADMIN_SECTIONS).map(({path, label, icon: Icon}) => {
+                    const isActive = path === ADMIN_SECTIONS[section].path;
                     return (
                         <Link
                             key={path}
@@ -52,9 +44,9 @@ export const AdminLayout = ({children}: {children: ReactNode}) => {
             </nav>
 
             <div className="min-w-0 flex-1">
-                <Suspense fallback={<PageLoader/>}>
-                    <FadeIn key={active.path}>{children}</FadeIn>
-                </Suspense>
+                <FadeIn key={section}>
+                    <Suspense fallback={<AdminSectionSkeleton section={section}/>}>{children}</Suspense>
+                </FadeIn>
             </div>
         </div>
     );

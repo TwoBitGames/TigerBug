@@ -33,16 +33,24 @@ export const NavigationRouter = () => {
     const canCreateIssue = isAuthenticated && (user?.is_admin || isMember || !project?.disable_issue_creation);
     const isInCrashReports = pathname.endsWith('/crash-reports');
     const isCreatingIssue = pathname.endsWith('/create-issue');
-    const appName = brandingConfig?.app_name || 'TigerBug';
 
     return (
         <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-xl">
             <div className="container flex h-14 items-center gap-2 sm:gap-3">
                 <Link to="/" className="flex min-w-0 items-center gap-2 rounded-md transition-opacity hover:opacity-80">
-                    <img src={brandingConfig?.logo_url || '/favicon.png'} alt="" className="size-8 shrink-0 rounded-full"/>
-                    <span className={`truncate text-xl font-bold text-primary ${project ? 'hidden sm:inline' : ''}`}>
-                        {appName}
-                    </span>
+                    {brandingConfig ? (
+                        <>
+                            <img src={brandingConfig.logo_url || '/favicon.png'} alt="" className="size-8 shrink-0 rounded-full"/>
+                            <span className={`truncate text-xl font-bold text-primary ${project ? 'hidden sm:inline' : ''}`}>
+                                {brandingConfig.app_name}
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            <Skeleton className="size-8 shrink-0 rounded-full"/>
+                            <Skeleton className="h-5 w-28"/>
+                        </>
+                    )}
                 </Link>
 
                 {project && (

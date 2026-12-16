@@ -3,7 +3,8 @@ import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../ui/c
 import {Button} from '../ui/button';
 import {Input} from '../ui/input';
 import {Label} from '../ui/label';
-import {PageLoader} from '../ui/states';
+import {AdminSectionSkeleton} from '../ui/skeletons';
+import {ADMIN_SECTIONS} from './sections';
 import {AdminPage} from './AdminPage';
 import {useDialog} from '../../contexts/DialogContext';
 import {useBranding} from '../../contexts/BrandingContext';
@@ -192,11 +193,11 @@ export const BrandingConfiguration = () => {
     };
 
     if (loading) {
-        return <PageLoader/>;
+        return <AdminSectionSkeleton section="branding"/>;
     }
 
     return (
-        <AdminPage title="Branding" description="Name, logo, color and links of your bug tracker.">
+        <AdminPage {...ADMIN_SECTIONS.branding}>
             <form onSubmit={handleUpdateBranding} className="space-y-6">
                 <Card>
                     <CardHeader>

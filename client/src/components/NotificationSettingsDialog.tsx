@@ -1,3 +1,4 @@
+import {DialogSkeleton} from './ui/skeletons';
 import {useState, useEffect} from 'react';
 import {Button} from './ui/button';
 import {Label} from './ui/label';
@@ -23,7 +24,8 @@ import {
     Users,
     Volume,
     VolumeX,
-    Volume1
+    Volume1,
+    Loader2,
 } from 'lucide-react';
 
 interface NotificationSettingsDialogProps {
@@ -97,13 +99,10 @@ export function NotificationSettingsDialog({isOpen, onClose}: NotificationSettin
         return (
             <Dialog open={isOpen} onOpenChange={handleClose}>
                 <DialogContent className="sm:max-w-[600px]">
-                    <div className="flex items-center justify-center py-8">
-                        <div className="text-center">
-                            <div
-                                className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"/>
-                            <p className="text-muted-foreground">Loading notification settings...</p>
-                        </div>
-                    </div>
+                    <DialogHeader>
+                        <DialogTitle>Email Notification Settings</DialogTitle>
+                    </DialogHeader>
+                    <DialogSkeleton label="Loading notification settings"/>
                 </DialogContent>
             </Dialog>
         );
@@ -356,8 +355,7 @@ export function NotificationSettingsDialog({isOpen, onClose}: NotificationSettin
                     >
                         {isSaving ? (
                             <>
-                                <div
-                                    className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"/>
+                                <Loader2 className="animate-spin"/>
                                 Saving...
                             </>
                         ) : (

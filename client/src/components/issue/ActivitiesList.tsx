@@ -2,6 +2,7 @@ import {useState, useEffect} from 'react';
 import {Badge} from '../ui/badge';
 import {Avatar, AvatarFallback, AvatarImage} from '../ui/avatar';
 import {Activity as ActivityIcon} from 'lucide-react';
+import {ActivitiesSkeleton} from '../ui/skeletons';
 import {activitiesApi} from '../../services/api';
 import type {Activity} from '@/types';
 
@@ -302,17 +303,7 @@ export const ActivitiesList = ({projectId, postId}: ActivitiesListProps) => {
         }
     };
 
-    if (isLoading) {
-        return (
-            <div className="flex items-center justify-center py-12">
-                <div className="flex items-center space-x-2 text-muted-foreground text-sm">
-                    <div
-                        className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                    <span>Loading activity timeline...</span>
-                </div>
-            </div>
-        );
-    }
+    if (isLoading) return <ActivitiesSkeleton/>;
 
     if (error) {
         return (

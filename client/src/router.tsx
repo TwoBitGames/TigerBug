@@ -1,4 +1,4 @@
-import {lazy, Suspense} from 'react';
+import {Suspense} from 'react';
 import type {ReactNode} from 'react';
 import {createBrowserRouter} from 'react-router-dom';
 import {Layout} from './components/Layout';
@@ -7,20 +7,17 @@ import {HomePage} from './pages/HomePage';
 import {ProjectPage} from './pages/ProjectPage';
 import {LoginPage} from './pages/LoginPage';
 import {NotFoundPage} from './pages/NotFoundPage';
-
-const IssuePage = lazy(() => import('./pages/IssuePage').then((m) => ({default: m.IssuePage})));
-const CreateIssuePage = lazy(() => import('./pages/CreateIssuePage').then((m) => ({default: m.CreateIssuePage})));
-const TodoPage = lazy(() => import('./pages/TodoPage').then((m) => ({default: m.TodoPage})));
-const CrashReportsPage = lazy(() => import('./pages/CrashReportsPage').then((m) => ({default: m.CrashReportsPage})));
-const EmailVerificationPage = lazy(() => import('./pages/EmailVerificationPage').then((m) => ({default: m.EmailVerificationPage})));
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({default: m.ResetPasswordPage})));
-const OAuthCallbackPage = lazy(() => import('./pages/OAuthCallbackPage').then((m) => ({default: m.OAuthCallbackPage})));
-const AdminDashboard = lazy(() => import('./pages/AdminDashboard').then((m) => ({default: m.AdminDashboard})));
-const UserManagement = lazy(() => import('./components/admin/UserManagement').then((m) => ({default: m.UserManagement})));
-const ProjectManagement = lazy(() => import('./components/admin/ProjectManagement').then((m) => ({default: m.ProjectManagement})));
-const SMTPConfiguration = lazy(() => import('./components/admin/SMTPConfiguration').then((m) => ({default: m.SMTPConfiguration})));
-const BrandingConfiguration = lazy(() => import('./components/admin/BrandingConfiguration').then((m) => ({default: m.BrandingConfiguration})));
-const OAuthConfiguration = lazy(() => import('./components/admin/OAuthConfiguration').then((m) => ({default: m.OAuthConfiguration})));
+import {AdminDashboard} from './pages/AdminDashboard';
+import {
+    ADMIN_PAGES,
+    CrashReportsPage,
+    CreateIssuePage,
+    EmailVerificationPage,
+    IssuePage,
+    OAuthCallbackPage,
+    ResetPasswordPage,
+    TodoPage,
+} from './pages/lazy';
 
 const standalone = (page: ReactNode) => <Suspense fallback={<PageLoader/>}>{page}</Suspense>;
 
@@ -41,12 +38,12 @@ export const router = createBrowserRouter([
                 path: '/admin',
                 element: <AdminDashboard/>,
                 children: [
-                    {index: true, element: <UserManagement/>},
-                    {path: 'users', element: <UserManagement/>},
-                    {path: 'projects', element: <ProjectManagement/>},
-                    {path: 'smtp', element: <SMTPConfiguration/>},
-                    {path: 'branding', element: <BrandingConfiguration/>},
-                    {path: 'oauth', element: <OAuthConfiguration/>},
+                    {index: true, element: <ADMIN_PAGES.users/>},
+                    {path: 'users', element: <ADMIN_PAGES.users/>},
+                    {path: 'projects', element: <ADMIN_PAGES.projects/>},
+                    {path: 'smtp', element: <ADMIN_PAGES.smtp/>},
+                    {path: 'branding', element: <ADMIN_PAGES.branding/>},
+                    {path: 'oauth', element: <ADMIN_PAGES.oauth/>},
                 ],
             },
             {path: '*', element: <NotFoundPage/>},

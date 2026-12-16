@@ -10,7 +10,7 @@ import {
     DialogTitle,
 } from './ui/dialog';
 import {useDialog} from '../contexts/DialogContext';
-import {KeyRound} from 'lucide-react';
+import {Loader2, KeyRound} from 'lucide-react';
 import {authApi} from '../services/api';
 
 interface PasswordResetDialogProps {
@@ -89,7 +89,7 @@ export const PasswordResetDialog = ({open, onOpenChange}: PasswordResetDialogPro
                                 className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
                             >
                                 {isLoading ? (
-                                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+                                    <Loader2 className="animate-spin"/>
                                 ) : (
                                     <>
                                         <KeyRound className="h-4 w-4"/>

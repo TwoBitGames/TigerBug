@@ -10,7 +10,7 @@ import {
     DialogTitle,
 } from './ui/dialog';
 import {useAuth} from '../contexts/AuthContext';
-import {Rocket, Shield, Users, Settings} from 'lucide-react';
+import {Loader2, Rocket, Shield, Users, Settings} from 'lucide-react';
 
 interface OnboardingDialogProps {
     isOpen: boolean;
@@ -124,8 +124,7 @@ export const OnboardingDialog = ({isOpen, onClose}: OnboardingDialogProps) => {
                         >
                             {isLoading ? (
                                 <div className="flex items-center justify-center space-x-2">
-                                    <div
-                                        className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+                                    <Loader2 className="animate-spin"/>
                                     <span>Setting up...</span>
                                 </div>
                             ) : (

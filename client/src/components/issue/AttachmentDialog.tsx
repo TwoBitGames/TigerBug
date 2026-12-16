@@ -1,3 +1,4 @@
+import {DialogSkeleton} from '../ui/skeletons';
 import {Download, X, FileText} from 'lucide-react';
 import {useState, useEffect} from 'react';
 import {
@@ -79,9 +80,7 @@ export const AttachmentDialog = ({
         if (isTextFile(attachment.original_filename)) {
             if (isLoadingPreview) {
                 return (
-                    <div className="flex items-center justify-center p-8">
-                        <div className="text-muted-foreground">Loading preview...</div>
-                    </div>
+                    <div className="p-4"><DialogSkeleton label="Loading preview"/></div>
                 );
             }
 

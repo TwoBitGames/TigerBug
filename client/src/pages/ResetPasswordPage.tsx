@@ -6,7 +6,7 @@ import {Label} from '../components/ui/label';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../components/ui/card';
 import {useAuth} from '../contexts/AuthContext';
 import {useDialog} from '../contexts/DialogContext';
-import {KeyRound, ArrowLeft, Check} from 'lucide-react';
+import {Loader2, KeyRound, ArrowLeft, Check} from 'lucide-react';
 import {authApi} from '../services/api';
 
 export const ResetPasswordPage = () => {
@@ -156,7 +156,7 @@ export const ResetPasswordPage = () => {
                                 className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
                             >
                                 {isLoading ? (
-                                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+                                    <Loader2 className="animate-spin"/>
                                 ) : (
                                     <>
                                         <KeyRound className="h-4 w-4"/>

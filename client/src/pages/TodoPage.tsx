@@ -16,7 +16,8 @@ import {Button} from '../components/ui/button';
 import {Card, CardContent} from '../components/ui/card';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '../components/ui/select';
 import {Input} from '../components/ui/input';
-import {EmptyState, ErrorState, ListSkeleton, PageLoader} from '../components/ui/states';
+import {TodoSkeleton} from '../components/ui/skeletons';
+import {EmptyState, ErrorState} from '../components/ui/states';
 import {TaskSection} from '../components/todo/TaskSection';
 import {useAuth} from '../contexts/AuthContext';
 import {useDialog} from '../contexts/DialogContext';
@@ -175,7 +176,7 @@ export const TodoPage = () => {
         });
     };
 
-    if (isAuthLoading) return <PageLoader/>;
+    if (isAuthLoading) return <TodoSkeleton/>;
 
     if (!user) {
         return (
@@ -189,7 +190,7 @@ export const TodoPage = () => {
     }
 
     if (error && !todoData) return <ErrorState title="Your tasks could not be loaded" onRetry={fetchTodoData}/>;
-    if (!todoData) return <div className="container py-6"><ListSkeleton/></div>;
+    if (!todoData) return <TodoSkeleton/>;
 
     const {summary} = todoData;
     const summaryCards = [

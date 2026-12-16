@@ -1,3 +1,4 @@
+import {DialogSkeleton} from '@/components/ui/skeletons';
 import {useState, useEffect} from 'react';
 import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
@@ -106,7 +107,7 @@ export const CrashReportDetailDialog = ({
                             <div className="flex flex-col gap-1">
                                 <div className="flex items-center gap-3">
                   <span className="text-foreground font-semibold text-xl">
-                    {loading ? 'Loading...' : `Crash Report #${crashReport?.id || ''}`}
+                    {loading ? 'Crash Report' : `Crash Report #${crashReport?.id || ''}`}
                   </span>
                                     {crashReport && !loading && (
                                         <Badge variant={getStatusVariant(crashReport.status) as any}
@@ -117,7 +118,7 @@ export const CrashReportDetailDialog = ({
                                 </div>
                                 <p className="text-sm font-normal text-muted-foreground max-w-3xl">
                                     {loading ? (
-                                        'Loading crash report details...'
+                                        'Loading details'
                                     ) : (
                                         crashReport?.error_message && crashReport.error_message.length > 120
                                             ? `${crashReport.error_message.substring(0, 120)}...`
@@ -136,12 +137,7 @@ export const CrashReportDetailDialog = ({
                 </DialogHeader>
 
                 {loading ? (
-                    <div className="flex items-center justify-center py-32">
-                        <div className="text-center">
-                            <Activity className="h-8 w-8 animate-spin mx-auto mb-4 text-muted-foreground"/>
-                            <p className="text-muted-foreground">Loading crash details...</p>
-                        </div>
-                    </div>
+                    <div className="p-6"><DialogSkeleton label="Loading crash report"/></div>
                 ) : crashReport ? (
                     <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
                         <div className="px-6 py-3 border-b bg-muted/30 shrink-0">

@@ -12,7 +12,7 @@ import {
 import {authApi} from '../services/api';
 import {useAuth} from '../contexts/AuthContext';
 import type {PendingVerification} from '../contexts/AuthContext';
-import {Mail, Clock, RefreshCw, ExternalLink} from 'lucide-react';
+import {Loader2, Mail, Clock, RefreshCw, ExternalLink} from 'lucide-react';
 
 interface EmailVerificationDialogProps {
     open: boolean;
@@ -140,8 +140,7 @@ export const EmailVerificationDialog = ({open, onOpenChange, email, emailSent}: 
                             className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
                         >
                             {isLoading ? (
-                                <div
-                                    className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+                                <Loader2 className="animate-spin"/>
                             ) : (
                                 'Verify Email'
                             )}

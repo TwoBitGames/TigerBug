@@ -1,3 +1,4 @@
+import {Loader2} from 'lucide-react';
 import {useState, useEffect} from 'react';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../ui/card';
 import {Button} from '../ui/button';
@@ -7,7 +8,8 @@ import {Switch} from '../ui/switch';
 import {Badge} from '../ui/badge';
 import {Separator} from '../ui/separator';
 import {SiGoogle, SiDiscord} from '@icons-pack/react-simple-icons';
-import {PageLoader} from '../ui/states';
+import {AdminSectionSkeleton} from '../ui/skeletons';
+import {ADMIN_SECTIONS} from './sections';
 import {AdminPage} from './AdminPage';
 import {useDialog} from '../../contexts/DialogContext';
 import {
@@ -106,11 +108,11 @@ export const OAuthConfiguration = () => {
     };
 
     if (isLoading) {
-        return <PageLoader/>;
+        return <AdminSectionSkeleton section="oauth"/>;
     }
 
     return (
-        <AdminPage title="OAuth" description="Let people sign in with their existing accounts.">
+        <AdminPage {...ADMIN_SECTIONS.oauth}>
             <div className="grid gap-6">
                 {configs.map((provider) => (
                     <Card key={provider.provider} className="overflow-hidden transition-shadow hover:shadow-md">
@@ -331,8 +333,7 @@ export const OAuthConfiguration = () => {
                             >
                                 {isSaving ? (
                                     <>
-                                        <div
-                                            className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"/>
+                                        <Loader2 className="animate-spin"/>
                                         Saving...
                                     </>
                                 ) : (
