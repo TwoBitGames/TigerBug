@@ -3,11 +3,13 @@ import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../ui/c
 import {Button} from '../ui/button';
 import {Input} from '../ui/input';
 import {Label} from '../ui/label';
-import {Separator} from '../ui/separator';
+import {PageLoader} from '../ui/states';
+import {AdminPage} from './AdminPage';
 import {useDialog} from '../../contexts/DialogContext';
 import {useBranding} from '../../contexts/BrandingContext';
 import {adminApi} from '@/services/api.ts';
-import {Palette, Upload, Link, Trash2, Image} from 'lucide-react';
+import {applyPrimaryColor, DEFAULT_PRIMARY_COLOR, isHexColor, previewPrimaryColor} from '@/lib/primary-color';
+import {Image, Link, Loader2, Trash2, Upload} from 'lucide-react';
 import type {UpdateBrandingConfigData} from '@/types';
 
 const SOCIAL_PLATFORMS = [
@@ -24,8 +26,10 @@ const SOCIAL_PLATFORMS = [
 
 export const BrandingConfiguration = () => {
     const {alert, toast} = useDialog();
-    const {refreshBranding} = useBranding();
+    const {brandingConfig, refreshBranding} = useBranding();
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [colorInput, setColorInput] = useState('');
     const [uploading, setUploading] = useState<{ logo: boolean; banner: boolean }>({logo: false, banner: false});
     const logoInputRef = useRef<HTMLInputElement>(null);
     const bannerInputRef = useRef<HTMLInputElement>(null);
@@ -51,6 +55,7 @@ export const BrandingConfiguration = () => {
                 social_links: brandingData.social_links,
                 client_url: brandingData.client_url,
             });
+            setColorInput(brandingData.primary_color || '');
         } catch (error) {
             console.error('Failed to load branding config:', error);
             toast('Failed to load branding configuration.', {variant: 'destructive'});
@@ -59,6 +64,19 @@ export const BrandingConfiguration = () => {
         }
     };
 
+    const isColorValid = !colorInput || isHexColor(colorInput);
+
+    const handleColorChange = (value: string) => {
+        setColorInput(value);
+        if (!value || isHexColor(value)) previewPrimaryColor(value);
+    };
+
+    const savedColor = useRef(brandingConfig?.primary_color);
+    useEffect(() => {
+        savedColor.current = brandingConfig?.primary_color;
+    }, [brandingConfig]);
+    useEffect(() => () => applyPrimaryColor(savedColor.current), []);
+
     const handleUpdateBranding = async (e: React.FormEvent) => {
         e.preventDefault();
 
@@ -66,14 +84,21 @@ export const BrandingConfiguration = () => {
             await alert('App name is required.');
             return;
         }
+        if (!isColorValid) {
+            document.getElementById('primary_color')?.focus();
+            return;
+        }
 
+        setSaving(true);
         try {
-            await adminApi.updateBrandingConfig(brandingForm);
+            await adminApi.updateBrandingConfig({...brandingForm, primary_color: colorInput || null});
             toast('Branding configuration updated successfully!', {variant: 'success'});
             await refreshBranding();
         } catch (error) {
             console.error('Failed to update branding config:', error);
-            toast('Failed to update branding configuration.', {variant: 'destructive'});
+            toast(error instanceof Error ? error.message : 'Failed to update branding configuration.', {variant: 'destructive'});
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -167,32 +192,12 @@ export const BrandingConfiguration = () => {
     };
 
     if (loading) {
-        return (
-            <div className="p-6">
-                <div className="flex items-center justify-center h-64">
-                    <div>Loading branding configuration...</div>
-                </div>
-            </div>
-        );
+        return <PageLoader/>;
     }
 
     return (
-        <div className="p-6">
-            <div className="space-y-2 mb-6">
-                <div className="flex items-center space-x-3">
-                    <div className="p-2 bg-primary/10 rounded-lg">
-                        <Palette className="h-6 w-6 text-primary"/>
-                    </div>
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight">Branding Configuration</h1>
-                        <p className="text-muted-foreground text-lg">
-                            Customize your application's branding and social media presence.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <div className="space-y-6">
+        <AdminPage title="Branding" description="Name, logo, color and links of your bug tracker.">
+            <form onSubmit={handleUpdateBranding} className="space-y-6">
                 <Card>
                     <CardHeader>
                         <CardTitle>Basic Branding</CardTitle>
@@ -201,8 +206,8 @@ export const BrandingConfiguration = () => {
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-6">
-                        <form onSubmit={handleUpdateBranding} className="space-y-4">
-                            <div>
+                        <div className="space-y-6">
+                            <div className="space-y-2">
                                 <Label htmlFor="app_name">Application Name *</Label>
                                 <Input
                                     id="app_name"
@@ -212,12 +217,12 @@ export const BrandingConfiguration = () => {
                                     required
                                     maxLength={255}
                                 />
-                                <p className="text-xs text-muted-foreground mt-1">
+                                <p className="text-xs text-muted-foreground">
                                     This name will appear in the navigation bar and page title
                                 </p>
                             </div>
 
-                            <div>
+                            <div className="space-y-2">
                                 <Label className="flex items-center gap-2">
                                     <Upload className="h-4 w-4"/>
                                     Logo
@@ -253,7 +258,7 @@ export const BrandingConfiguration = () => {
                                             disabled={uploading.logo}
                                             className="flex-1"
                                         >
-                                            <Upload className="h-4 w-4 mr-2"/>
+                                            <Upload className="h-4 w-4"/>
                                             {uploading.logo ? 'Uploading...' : brandingForm.logo_url ? 'Replace Logo' : 'Upload Logo'}
                                         </Button>
                                     </div>
@@ -265,12 +270,12 @@ export const BrandingConfiguration = () => {
                                         className="hidden"
                                     />
                                 </div>
-                                <p className="text-xs text-muted-foreground mt-1">
+                                <p className="text-xs text-muted-foreground">
                                     Optional: Upload your logo image. Leave empty to use the default favicon.
                                 </p>
                             </div>
 
-                            <div>
+                            <div className="space-y-2">
                                 <Label className="flex items-center gap-2">
                                     <Image className="h-4 w-4"/>
                                     Banner
@@ -309,7 +314,7 @@ export const BrandingConfiguration = () => {
                                             disabled={uploading.banner}
                                             className="flex-1"
                                         >
-                                            <Upload className="h-4 w-4 mr-2"/>
+                                            <Upload className="h-4 w-4"/>
                                             {uploading.banner ? 'Uploading...' : brandingForm.banner_url ? 'Replace Banner' : 'Upload Banner'}
                                         </Button>
                                     </div>
@@ -321,12 +326,43 @@ export const BrandingConfiguration = () => {
                                         className="hidden"
                                     />
                                 </div>
-                                <p className="text-xs text-muted-foreground mt-1">
+                                <p className="text-xs text-muted-foreground">
                                     Optional: Upload a banner image that will be displayed on the homepage.
                                 </p>
                             </div>
 
-                            <div>
+                            <div className="space-y-2">
+                                <Label htmlFor="primary_color">Primary color</Label>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                        type="color"
+                                        aria-label="Pick primary color"
+                                        value={isHexColor(colorInput) ? colorInput : DEFAULT_PRIMARY_COLOR}
+                                        onChange={(e) => handleColorChange(e.target.value)}
+                                        className="size-9 cursor-pointer rounded-md border border-input bg-transparent p-1"
+                                    />
+                                    <Input
+                                        id="primary_color"
+                                        aria-label="Primary color hex value"
+                                        value={colorInput}
+                                        onChange={(e) => handleColorChange(e.target.value)}
+                                        placeholder={DEFAULT_PRIMARY_COLOR}
+                                        maxLength={7}
+                                        aria-invalid={!isColorValid}
+                                        className="w-32 font-mono"
+                                    />
+                                    <Button type="button" variant="ghost" onClick={() => handleColorChange('')} disabled={!colorInput}>
+                                        Reset to default
+                                    </Button>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    {isColorValid
+                                        ? 'Used for buttons, links and highlights. The page previews it right away, saving applies it for everyone.'
+                                        : 'Enter a color like #3366ff.'}
+                                </p>
+                            </div>
+
+                            <div className="space-y-2">
                                 <Label htmlFor="client_url">Client URL</Label>
                                 <Input
                                     id="client_url"
@@ -339,16 +375,12 @@ export const BrandingConfiguration = () => {
                                     type="url"
                                     maxLength={500}
                                 />
-                                <p className="text-xs text-muted-foreground mt-1">
+                                <p className="text-xs text-muted-foreground">
                                     Optional: The base URL for your application (used in emails and links). If not set,
                                     the system will fall back to environment configuration.
                                 </p>
                             </div>
-
-                            <Button type="submit" className="w-full md:w-auto">
-                                Update Branding
-                            </Button>
-                        </form>
+                        </div>
                     </CardContent>
                 </Card>
 
@@ -389,23 +421,16 @@ export const BrandingConfiguration = () => {
                                 )}
                             </div>
                         ))}
-
-                        <Separator/>
-
-                        <div className="bg-muted/50 p-4 rounded-lg">
-                            <h4 className="font-medium mb-2">Preview</h4>
-                            <p className="text-sm text-muted-foreground">
-                                Social links will appear as icons in the footer. Only platforms with URLs will be
-                                displayed.
-                                Currently configured: {' '}
-                                {brandingForm.social_links
-                                    ? Object.keys(brandingForm.social_links).length
-                                    : 0} platform(s)
-                            </p>
-                        </div>
                     </CardContent>
                 </Card>
-            </div>
-        </div>
+
+                <div className="sticky bottom-4 z-10 flex justify-end">
+                    <Button type="submit" disabled={saving} className="shadow-lg">
+                        {saving && <Loader2 className="animate-spin"/>}
+                        Save changes
+                    </Button>
+                </div>
+            </form>
+        </AdminPage>
     );
 };

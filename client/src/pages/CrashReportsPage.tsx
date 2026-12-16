@@ -1,8 +1,15 @@
-import {useState, useEffect, useCallback} from 'react';
+import {useState, useEffect, useCallback, useRef} from 'react';
 import {useParams, useNavigate} from 'react-router-dom';
-import {Activity} from 'lucide-react';
+import {Bug} from 'lucide-react';
 import {crashReportsApi, projectsApi} from '@/services/api';
+import {Button} from '@/components/ui/button';
+import {EmptyState, ErrorState, ListSkeleton, PageLoader} from '@/components/ui/states';
+import {useAuth} from '@/contexts/AuthContext';
 import {useDialog} from '@/contexts/DialogContext';
+import {useDebounce} from '@/hooks/use-debounce';
+import {useDocumentTitle} from '@/hooks/use-document-title';
+import {RequestError} from '@/lib/request';
+import type {StatusCounts} from '@/components/crash-reports/CrashReportsStats';
 import type {CrashReport, CrashReportFilters, ConvertToIssueData, Project} from '@/types';
 import {
     CrashReportsHeader,
@@ -17,6 +24,8 @@ export const CrashReportsPage = () => {
     const {projectId} = useParams<{ projectId: string }>();
     const navigate = useNavigate();
     const {toast, confirm} = useDialog();
+    const {isAuthenticated, isLoading: isAuthLoading, setLoginOpen} = useAuth();
+    useDocumentTitle('Crash reports');
 
     const [project, setProject] = useState<Project | null>(null);
     const [crashReports, setCrashReports] = useState<CrashReport[]>([]);
@@ -35,6 +44,10 @@ export const CrashReportsPage = () => {
         limit: 25
     });
     const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearch = useDebounce(searchTerm, 300);
+    const [statusCounts, setStatusCounts] = useState<StatusCounts>({});
+    const [loadError, setLoadError] = useState<'denied' | 'failed' | null>(null);
+    const latestRequest = useRef(0);
     const [pagination, setPagination] = useState({
         total: 0,
         page: 1,
@@ -57,29 +70,36 @@ export const CrashReportsPage = () => {
     }, [projectId, toast]);
 
     const loadCrashReports = useCallback(async () => {
-        if (!projectId) return;
+        if (!projectId || !isAuthenticated) return;
 
+        const request = ++latestRequest.current;
         try {
             const response = await crashReportsApi.getAll(parseInt(projectId), {
                 ...filters,
-                search: searchTerm
+                search: debouncedSearch
             });
+            if (request !== latestRequest.current) return;
             setCrashReports(response.crash_reports);
+            setStatusCounts(response.status_counts);
+            setLoadError(null);
             setPagination(response.pagination);
         } catch (error) {
             console.error('Failed to load crash reports:', error);
-            toast('Failed to load crash reports', {variant: 'destructive'});
-        } finally {
-            if (initialLoading) {
-                setInitialLoading(false);
+            if (request === latestRequest.current) {
+                setLoadError(error instanceof RequestError && error.status === 403 ? 'denied' : 'failed');
             }
+        } finally {
+            setInitialLoading(false);
         }
-    }, [projectId, filters, searchTerm, toast, initialLoading]);
+    }, [projectId, filters, debouncedSearch, isAuthenticated]);
 
     useEffect(() => {
         loadProject();
+    }, [loadProject]);
+
+    useEffect(() => {
         loadCrashReports();
-    }, [loadProject, loadCrashReports]);
+    }, [loadCrashReports]);
 
     useEffect(() => {
         if (project && project.crash_reports_enabled === false) {
@@ -179,7 +199,7 @@ export const CrashReportsPage = () => {
         if (!projectId) return;
 
         const confirmed = await confirm(
-            `Are you sure you want to delete ALL ${pagination.total} crash reports for this project? This action cannot be undone and all crash report data will be permanently removed.`,
+            `Are you sure you want to delete ALL ${totalCount} crash reports of this project, including those hidden by the current filter? This action cannot be undone and all crash report data will be permanently removed.`,
             'Clear All Crash Reports'
         );
 
@@ -224,34 +244,43 @@ export const CrashReportsPage = () => {
         }
     };
 
-    if (initialLoading) {
+    const totalCount = Object.values(statusCounts).reduce((sum, count) => sum + count, 0);
+
+    if (isAuthLoading) return <PageLoader/>;
+    if (!isAuthenticated) {
         return (
-            <div className="container mx-auto px-4 py-8 max-w-7xl">
-                <div className="flex items-center justify-center h-64">
-                    <div className="text-center">
-                        <Activity className="h-8 w-8 animate-spin mx-auto mb-4"/>
-                        <p className="text-muted-foreground">Loading crash reports...</p>
-                    </div>
-                </div>
-            </div>
+            <EmptyState
+                icon={<Bug/>}
+                title="Sign in to see crash reports"
+                description="They are only visible to members of this project."
+                action={<Button onClick={() => setLoginOpen(true)}>Sign In</Button>}
+            />
         );
     }
+    if (loadError) {
+        return loadError === 'denied'
+            ? <EmptyState icon={<Bug/>} title="No access to crash reports" description="Only members of this project can see them."/>
+            : <ErrorState title="Crash reports could not be loaded" onRetry={loadCrashReports}/>;
+    }
+    if (initialLoading) return <div className="container py-6"><ListSkeleton/></div>;
 
     return (
-        <div className="container mx-auto px-4 py-6 max-w-7xl space-y-6">
+        <div className="container mx-auto py-6 space-y-6">
                 <CrashReportsHeader
                     onRefresh={loadCrashReports}
                     onClearAll={handleClearAllCrashReports}
-                    crashReportsCount={pagination.total}
+                    crashReportsCount={totalCount}
                     project={project}
-                />            <CrashReportsStats
-                crashReports={crashReports}
-                totalCount={pagination.total}
-            />
+                />
+
+            <CrashReportsStats counts={statusCounts}/>
 
             <CrashReportsFilters
                 searchTerm={searchTerm}
-                onSearchChange={setSearchTerm}
+                onSearchChange={(term) => {
+                    setSearchTerm(term);
+                    handlePageChange(1);
+                }}
                 filters={filters}
                 onFilterChange={handleFilterChange}
             />
@@ -262,6 +291,7 @@ export const CrashReportsPage = () => {
                 onViewDetails={handleViewDetails}
                 onDeleteCrashReport={handleDeleteCrashReport}
                 onPageChange={handlePageChange}
+                isFiltered={totalCount > 0}
             />
 
             <CrashReportDetailDialog

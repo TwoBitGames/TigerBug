@@ -12,6 +12,7 @@ import {
     DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import {MarkdownRenderer} from '../MarkdownRenderer';
+import {FadeIn} from '../motion';
 import type {Comment, Attachment, User as UserType} from '../../types';
 import {getFileIcon, isImageFile} from './fileUtils';
 
@@ -24,7 +25,7 @@ interface CommentsListProps {
     onEditComment: (commentId: number, message: string) => void;
     onDeleteComment: (commentId: number) => void;
     onAttachmentClick: (attachment: Attachment) => void;
-    onDownloadAttachment: (attachmentId: number) => void;
+    onDownloadAttachment: (attachment: Attachment) => void;
 }
 
 export const CommentsList = ({
@@ -45,11 +46,11 @@ export const CommentsList = ({
         if (!user) return null;
 
         if (user.is_admin) {
-            return {label: 'Admin', variant: 'destructive'};
+            return {label: 'Admin', variant: 'default'};
         }
 
         if (user.is_project_member) {
-            return {label: 'Manager', variant: 'default'};
+            return {label: 'Manager', variant: 'secondary'};
         }
 
         return {label: 'User', variant: 'outline'};
@@ -57,21 +58,17 @@ export const CommentsList = ({
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center space-x-2 text-foreground mb-6">
-                <MessageSquare className="h-5 w-5"/>
-                <h2 className="text-xl font-semibold">Comments ({comments.length})</h2>
-            </div>
             <div className="space-y-6">
                 {comments.length === 0 ? (
-                    <div className="text-center py-12 text-muted-foreground">
-                        <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-50"/>
-                        <p className="text-lg font-medium">No comments yet</p>
+                    <div className="text-center py-8 text-muted-foreground">
+                        <MessageSquare className="size-6 mx-auto mb-2 opacity-50"/>
+                        <p className="font-medium">No comments yet</p>
                         <p className="text-sm">Be the first to share your thoughts!</p>
                     </div>
                 ) : (
                     <div className="space-y-4">
                         {comments.map((comment, index) => (
-                            <div key={comment.id} className="group relative">
+                            <FadeIn key={comment.id} index={index} className="group relative">
                                 {index < comments.length - 1 && (
                                     <div className="absolute left-6 top-16 bottom-0 w-0.5 bg-border"></div>
                                 )}
@@ -84,7 +81,7 @@ export const CommentsList = ({
                                                 alt={comment.author?.username || 'User'}
                                             />
                                             <AvatarFallback
-                                                className="bg-gradient-to-br from-primary/20 to-orange-500/20 text-foreground text-sm font-medium">
+                                                className="bg-gradient-to-br from-primary/25 to-primary/10 text-foreground text-sm font-medium">
                                                 {comment.author?.username?.charAt(0).toUpperCase() || 'U'}
                                             </AvatarFallback>
                                         </Avatar>
@@ -119,7 +116,8 @@ export const CommentsList = ({
                                                             <Button
                                                                 variant="ghost"
                                                                 size="sm"
-                                                                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground h-7 w-7 p-0 transition-opacity"
+                                                                aria-label="Comment actions"
+                                                                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100 text-muted-foreground hover:text-foreground h-7 w-7 p-0 transition-opacity"
                                                             >
                                                                 <MoreVertical className="h-3 w-3"/>
                                                             </Button>
@@ -134,7 +132,7 @@ export const CommentsList = ({
                                                                     }}
                                                                     className="text-foreground hover:text-accent-foreground hover:bg-accent cursor-pointer"
                                                                 >
-                                                                    <Edit2 className="h-3 w-3 mr-2"/>
+                                                                    <Edit2 className="h-3 w-3"/>
                                                                     Edit
                                                                 </DropdownMenuItem>
                                                             )}
@@ -144,9 +142,9 @@ export const CommentsList = ({
                                                             {comment.can_delete && (
                                                                 <DropdownMenuItem
                                                                     onClick={() => onDeleteComment(comment.id)}
-                                                                    className="text-red-400 hover:text-red-300 hover:bg-destructive/10 cursor-pointer"
+                                                                    variant="destructive"
                                                                 >
-                                                                    <Trash2 className="h-3 w-3 mr-2"/>
+                                                                    <Trash2 className="h-3 w-3"/>
                                                                     Delete
                                                                 </DropdownMenuItem>
                                                             )}
@@ -205,25 +203,11 @@ export const CommentsList = ({
                                                                                     onClick={() => onAttachmentClick(attachment)}
                                                                                 >
                                                                                     <img
-                                                                                        src={`/api/attachments/${attachment.id}`}
+                                                                                        src={attachment.url}
                                                                                         alt={attachment.original_filename}
                                                                                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                                                                                         loading="lazy"
-                                                                                        onError={(e) => {
-                                                                                            const target = e.target as HTMLImageElement;
-                                                                                            target.style.display = 'none';
-                                                                                            const parent = target.parentElement;
-                                                                                            if (parent) {
-                                                                                                parent.innerHTML = `
-                                                                                                    <div class="w-full h-full flex items-center justify-center bg-muted">
-                                                                                                        <div class="text-muted-foreground text-center">
-                                                                                                            <div class="text-2xl mb-1">📁</div>
-                                                                                                            <div class="text-xs">${attachment.original_filename}</div>
-                                                                                                        </div>
-                                                                                                    </div>
-                                                                                                `;
-                                                                                            }
-                                                                                        }}
+                                                                                        onError={(e) => e.currentTarget.classList.add('p-3', 'text-xs')}
                                                                                     />
                                                                                     <div
                                                                                         className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors"/>
@@ -259,7 +243,7 @@ export const CommentsList = ({
                                                                                         size="sm"
                                                                                         onClick={(e) => {
                                                                                             e.stopPropagation();
-                                                                                            onDownloadAttachment(attachment.id);
+                                                                                            onDownloadAttachment(attachment);
                                                                                         }}
                                                                                         className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
                                                                                     >
@@ -277,7 +261,7 @@ export const CommentsList = ({
                                         </div>
                                     </div>
                                 </div>
-                            </div>
+                            </FadeIn>
                         ))}
                     </div>
                 )}

@@ -10,12 +10,13 @@ import {
 interface IssueHeaderProps {
     canEdit: boolean;
     canDelete: boolean;
+    backLabel: string;
     onBack: () => void;
     onEdit: () => void;
     onDelete: () => void;
 }
 
-export const IssueHeader = ({canEdit, canDelete, onBack, onEdit, onDelete}: IssueHeaderProps) => {
+export const IssueHeader = ({canEdit, canDelete, backLabel, onBack, onEdit, onDelete}: IssueHeaderProps) => {
     return (
         <div className="flex items-center justify-between">
             <Button
@@ -23,8 +24,8 @@ export const IssueHeader = ({canEdit, canDelete, onBack, onEdit, onDelete}: Issu
                 onClick={onBack}
                 className="text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer"
             >
-                <ArrowLeft className="h-4 w-4 mr-2"/>
-                Back to Issues
+                <ArrowLeft className="h-4 w-4"/>
+                {backLabel}
             </Button>
 
             <div className="flex items-center space-x-2">
@@ -35,7 +36,7 @@ export const IssueHeader = ({canEdit, canDelete, onBack, onEdit, onDelete}: Issu
                         onClick={onEdit}
                         className="border-border text-muted-foreground hover:bg-accent cursor-pointer"
                     >
-                        <Edit2 className="h-4 w-4 mr-2"/>
+                        <Edit2 className="h-4 w-4"/>
                         Edit Issue
                     </Button>
                 )}
@@ -46,6 +47,7 @@ export const IssueHeader = ({canEdit, canDelete, onBack, onEdit, onDelete}: Issu
                             <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label="More actions"
                                 className="text-muted-foreground hover:text-foreground cursor-pointer"
                             >
                                 <MoreVertical className="h-4 w-4"/>
@@ -54,9 +56,9 @@ export const IssueHeader = ({canEdit, canDelete, onBack, onEdit, onDelete}: Issu
                         <DropdownMenuContent align="end" className="bg-popover border-border">
                             <DropdownMenuItem
                                 onClick={onDelete}
-                                className="text-red-400 hover:text-red-300 hover:bg-zinc-700 cursor-pointer"
+                                variant="destructive"
                             >
-                                <Trash2 className="h-4 w-4 mr-2"/>
+                                <Trash2 className="h-4 w-4"/>
                                 Delete Issue
                             </DropdownMenuItem>
                         </DropdownMenuContent>

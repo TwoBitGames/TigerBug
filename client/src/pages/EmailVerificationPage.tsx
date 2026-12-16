@@ -6,7 +6,6 @@ import {Label} from '../components/ui/label';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../components/ui/card';
 import {authApi} from '../services/api';
 import {useAuth} from '../contexts/AuthContext';
-import {setAuthToken} from '../lib/request';
 import {Mail, Clock, RefreshCw, ArrowLeft} from 'lucide-react';
 
 export const EmailVerificationPage = () => {
@@ -23,7 +22,7 @@ export const EmailVerificationPage = () => {
     const [timeLeft, setTimeLeft] = useState(0);
     const [autoVerified, setAutoVerified] = useState(false);
 
-    const {setUser} = useAuth();
+    const {startSession} = useAuth();
 
     useEffect(() => {
         if (!email) {
@@ -52,8 +51,7 @@ export const EmailVerificationPage = () => {
 
         try {
             const response = await authApi.verifyEmail({email, code: verificationCode});
-            setAuthToken(response.token);
-            setUser(response.user);
+            startSession(response.token, response.user);
             setSuccess('Email verified successfully!');
             setTimeout(() => {
                 navigate('/');
@@ -103,7 +101,7 @@ export const EmailVerificationPage = () => {
                     onClick={() => navigate('/')}
                     className="text-muted-foreground hover:text-foreground"
                 >
-                    <ArrowLeft className="h-4 w-4 mr-2"/>
+                    <ArrowLeft className="h-4 w-4"/>
                     Back to Home
                 </Button>
 
@@ -181,17 +179,17 @@ export const EmailVerificationPage = () => {
                                     >
                                         {isResending ? (
                                             <>
-                                                <RefreshCw className="h-4 w-4 animate-spin mr-2"/>
+                                                <RefreshCw className="h-4 w-4 animate-spin"/>
                                                 Sending...
                                             </>
                                         ) : timeLeft > 0 ? (
                                             <>
-                                                <Clock className="h-4 w-4 mr-2"/>
+                                                <Clock className="h-4 w-4"/>
                                                 Resend in {timeLeft}s
                                             </>
                                         ) : (
                                             <>
-                                                <RefreshCw className="h-4 w-4 mr-2"/>
+                                                <RefreshCw className="h-4 w-4"/>
                                                 Resend Code
                                             </>
                                         )}

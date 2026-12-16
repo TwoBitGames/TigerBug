@@ -29,7 +29,6 @@ const initializeOAuthStrategies = async () => {
 
     passport._strategies = {};
 
-    // Google OAuth Strategy
     if (oauthConfigs.google && oauthConfigs.google.client_id && oauthConfigs.google.client_secret) {
         passport.use(new GoogleStrategy({
                 clientID: oauthConfigs.google.client_id,
@@ -50,7 +49,6 @@ const initializeOAuthStrategies = async () => {
             }));
     }
 
-    // Discord OAuth Strategy
     if (oauthConfigs.discord && oauthConfigs.discord.client_id && oauthConfigs.discord.client_secret) {
         passport.use(new DiscordStrategy({
                 clientID: oauthConfigs.discord.client_id,
@@ -72,6 +70,10 @@ const initializeOAuthStrategies = async () => {
     }
 };
 
+const PROVIDER_NAMES = {google: 'Google', discord: 'Discord'};
+
+const hasVerifiedEmail = (profile) => (profile.emails?.[0] ? profile.emails[0].verified : profile.verified) === true;
+
 const handleOAuthCallback = async (provider, profile) => {
     try {
         const email = (profile.emails && profile.emails[0] ? profile.emails[0].value : null) || profile.email;
@@ -89,6 +91,12 @@ const handleOAuthCallback = async (provider, profile) => {
         });
 
         if (!user) {
+            if (!hasVerifiedEmail(profile)) {
+                const error = new Error(`OAuth email of ${provider} user ${oauthId} is not verified`);
+                error.userMessage = `Please verify your email address with ${PROVIDER_NAMES[provider]} first, then sign in again.`;
+                throw error;
+            }
+
             user = await User.findOne({
                 where: {email: email.toLowerCase()}
             });
@@ -97,7 +105,8 @@ const handleOAuthCallback = async (provider, profile) => {
                 await user.update({
                     oauth_provider: provider,
                     oauth_id: oauthId,
-                    is_verified: true
+                    is_verified: true,
+                    ...(!user.is_verified && {password_hash: null})
                 });
             } else {
                 const username = generateUsernameFromProfile(profile);
@@ -160,7 +169,7 @@ const getProfilePictureFromProfile = (profile) => {
     if (profile.photos && profile.photos.length > 0) {
         return profile.photos[0].value;
     }
-    if (profile.avatar) { // For Discord
+    if (profile.avatar) {
         return `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.png`;
     }
     return null;

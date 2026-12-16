@@ -30,7 +30,7 @@ export const Footer = () => {
     return (
         <footer
             className="border-t border-border bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 mt-auto">
-            <div className="container py-6 px-4">
+            <div className="container py-6">
                 <div className="flex flex-col md:flex-row items-center justify-between space-y-4 md:space-y-0">
                     <div className="text-center md:text-left">
                         <div className="text-sm text-muted-foreground">

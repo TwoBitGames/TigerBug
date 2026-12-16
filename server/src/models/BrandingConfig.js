@@ -25,6 +25,11 @@ const BrandingConfig = sequelize.define('BrandingConfig', {
     allowNull: true,
     defaultValue: null,
   },
+  primary_color: {
+    type: DataTypes.STRING(7),
+    allowNull: true,
+    defaultValue: null,
+  },
   client_url: {
     type: DataTypes.STRING,
     allowNull: true,

@@ -548,7 +548,7 @@ export const CrashReportDetailDialog = ({
                                 className="bg-primary hover:bg-primary/90"
                                 size="default"
                             >
-                                <GitBranch className="h-4 w-4 mr-2"/>
+                                <GitBranch className="h-4 w-4"/>
                                 Convert to Issue
                             </Button>
                         )}

@@ -5,6 +5,7 @@ const {Attachment, Post, Comment} = require('../models/associations');
 const {authenticateToken, optionalAuth} = require('../middleware/auth');
 const {uploadMiddleware, handleUploadError} = require('../middleware/upload');
 const {checkProjectPermission} = require('../utils/permissions');
+const {toPublicAttachment, canReadAttachment} = require('../utils/attachmentAccess');
 
 router.post('/:type/:id', authenticateToken, uploadMiddleware, handleUploadError, async (req, res) => {
     try {
@@ -60,11 +61,7 @@ router.post('/:type/:id', authenticateToken, uploadMiddleware, handleUploadError
 
         res.status(201).json({
             message: 'Files uploaded successfully',
-            attachments: attachments.map(att => ({
-                id: att.id,
-                original_filename: att.original_filename,
-                uploaded_at: att.uploaded_at,
-            })),
+            attachments: attachments.map(toPublicAttachment),
         });
     } catch (error) {
         console.error('Upload error:', error);
@@ -81,27 +78,16 @@ router.get('/:id', optionalAuth, async (req, res) => {
             return res.status(404).json({error: 'Attachment not found'});
         }
 
-        let projectId;
-        let relatedEntity;
-        if (attachment.related_type === 'post') {
-            relatedEntity = await Post.findByPk(attachment.related_id);
-            projectId = relatedEntity?.project_id;
-        } else {
-            relatedEntity = await Comment.findByPk(attachment.related_id, {
-                include: [{model: Post, attributes: ['project_id']}],
-            });
-            projectId = relatedEntity?.Post?.project_id;
-        }
-
-        if (!projectId) {
-            return res.status(404).json({error: 'Related entity not found'});
+        if (!await canReadAttachment(attachment, req)) {
+            return res.status(404).json({error: 'Attachment not found'});
         }
 
         if (!fs.existsSync(attachment.file_path)) {
             return res.status(404).json({error: 'File not found on disk'});
         }
 
-        res.download(attachment.file_path, attachment.original_filename);
+        res.set('Cache-Control', 'private, max-age=3600');
+        res.download(attachment.file_path, attachment.original_filename, {dotfiles: 'allow'});
     } catch (error) {
         console.error('Download error:', error);
         res.status(500).json({error: 'Internal server error'});
@@ -117,20 +103,8 @@ router.get('/:id/preview', optionalAuth, async (req, res) => {
             return res.status(404).json({error: 'Attachment not found'});
         }
 
-        let projectId;
-        let relatedEntity;
-        if (attachment.related_type === 'post') {
-            relatedEntity = await Post.findByPk(attachment.related_id);
-            projectId = relatedEntity?.project_id;
-        } else {
-            relatedEntity = await Comment.findByPk(attachment.related_id, {
-                include: [{model: Post, attributes: ['project_id']}],
-            });
-            projectId = relatedEntity?.Post?.project_id;
-        }
-
-        if (!projectId) {
-            return res.status(404).json({error: 'Related entity not found'});
+        if (!await canReadAttachment(attachment, req)) {
+            return res.status(404).json({error: 'Attachment not found'});
         }
 
         if (!fs.existsSync(attachment.file_path)) {

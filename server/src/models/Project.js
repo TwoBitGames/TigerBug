@@ -32,6 +32,10 @@ const Project = sequelize.define('Project', {
     defaultValue: false,
     allowNull: false
   },
+  suggested_labels: {
+    type: DataTypes.JSON,
+    allowNull: true,
+  },
   crash_reports_enabled: {
     type: DataTypes.BOOLEAN,
     defaultValue: true,

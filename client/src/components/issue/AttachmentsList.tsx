@@ -9,7 +9,7 @@ interface AttachmentsListProps {
     attachments: Attachment[];
     canEdit: boolean;
     onAttachmentClick: (attachment: Attachment) => void;
-    onDownload: (attachmentId: number) => void;
+    onDownload: (attachment: Attachment) => void;
     onDelete: (attachmentId: number) => void;
 }
 
@@ -44,7 +44,7 @@ export const AttachmentsList = ({
                         {isImageFile(attachment.original_filename) ? (
                             <div className="aspect-video bg-muted flex items-center justify-center relative">
                                 <img
-                                    src={`/api/attachments/${attachment.id}`}
+                                    src={attachment.url}
                                     alt={attachment.original_filename}
                                     className="w-full h-full object-cover"
                                     onError={(e) => {
@@ -86,11 +86,11 @@ export const AttachmentsList = ({
                                     size="sm"
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        onDownload(attachment.id);
+                                        onDownload(attachment);
                                     }}
                                     className="text-muted-foreground hover:text-foreground hover:bg-accent h-7 px-2"
                                 >
-                                    <Download className="h-3 w-3 mr-1"/>
+                                    <Download className="h-3 w-3"/>
                                     Download
                                 </Button>
                                 {canEdit && (

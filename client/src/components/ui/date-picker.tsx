@@ -1,6 +1,6 @@
 import * as React from "react"
 import { format } from "date-fns"
-import { CalendarIcon } from "lucide-react"
+import { CalendarIcon, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -30,6 +30,7 @@ export function DatePicker({
       <PopoverTrigger asChild>
         <Button
           id={id}
+          type="button"
           variant="outline"
           className={cn(
             "w-full justify-start text-left font-normal bg-input border-border text-foreground",
@@ -40,11 +41,28 @@ export function DatePicker({
         >
           <CalendarIcon className="mr-2 h-4 w-4 flex-shrink-0" />
           <span className="truncate">
-            {date ? format(date, "PPP") : placeholder}
+            {date ? format(date, "PP") : placeholder}
           </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
+        {date && (
+          <div className="border-b border-border p-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start text-muted-foreground"
+              onClick={() => {
+                onDateChange?.(undefined)
+                setOpen(false)
+              }}
+            >
+              <X />
+              Remove date
+            </Button>
+          </div>
+        )}
         <Calendar
           mode="single"
           selected={date}
@@ -52,7 +70,8 @@ export function DatePicker({
             onDateChange?.(selectedDate)
             setOpen(false)
           }}
-          initialFocus
+          defaultMonth={date}
+          autoFocus
         />
       </PopoverContent>
     </Popover>

@@ -11,16 +11,17 @@ import {
 } from './ui/dialog';
 import {authApi} from '../services/api';
 import {useAuth} from '../contexts/AuthContext';
-import {setAuthToken} from '../lib/request';
+import type {PendingVerification} from '../contexts/AuthContext';
 import {Mail, Clock, RefreshCw, ExternalLink} from 'lucide-react';
 
 interface EmailVerificationDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     email: string;
+    emailSent: PendingVerification['emailSent'];
 }
 
-export const EmailVerificationDialog = ({open, onOpenChange, email}: EmailVerificationDialogProps) => {
+export const EmailVerificationDialog = ({open, onOpenChange, email, emailSent}: EmailVerificationDialogProps) => {
     const [code, setCode] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isResending, setIsResending] = useState(false);
@@ -28,7 +29,7 @@ export const EmailVerificationDialog = ({open, onOpenChange, email}: EmailVerifi
     const [success, setSuccess] = useState<string | null>(null);
     const [timeLeft, setTimeLeft] = useState(0);
 
-    const {setUser} = useAuth();
+    const {startSession} = useAuth();
 
     useEffect(() => {
         if (timeLeft > 0) {
@@ -45,8 +46,7 @@ export const EmailVerificationDialog = ({open, onOpenChange, email}: EmailVerifi
 
         try {
             const response = await authApi.verifyEmail({email, code});
-            setAuthToken(response.token);
-            setUser(response.user);
+            startSession(response.token, response.user);
             setSuccess('Email verified successfully!');
             setTimeout(() => {
                 onOpenChange(false);
@@ -95,8 +95,9 @@ export const EmailVerificationDialog = ({open, onOpenChange, email}: EmailVerifi
                         Verify Your Email
                     </DialogTitle>
                     <DialogDescription className="text-muted-foreground">
-                        We've sent a 6-digit verification code to <strong>{email}</strong>.
-                        Please enter it below to complete your registration.
+                        {emailSent === true && <>We've sent a 6-digit code to <strong>{email}</strong>. Enter it below to complete your registration.</>}
+                        {emailSent === false && <>Your account was created, but the code could not be sent to <strong>{email}</strong>. You can request a new one at any time.</>}
+                        {emailSent === undefined && <>The address <strong>{email}</strong> is not confirmed yet. Enter the code we sent you, or request a new one.</>}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -157,18 +158,18 @@ export const EmailVerificationDialog = ({open, onOpenChange, email}: EmailVerifi
                             >
                                 {isResending ? (
                                     <>
-                                        <RefreshCw className="h-3 w-3 animate-spin mr-1"/>
+                                        <RefreshCw className="h-3 w-3 animate-spin"/>
                                         Sending...
                                     </>
                                 ) : timeLeft > 0 ? (
                                     <>
-                                        <Clock className="h-3 w-3 mr-1"/>
+                                        <Clock className="h-3 w-3"/>
                                         {timeLeft}s
                                     </>
                                 ) : (
                                     <>
-                                        <RefreshCw className="h-3 w-3 mr-1"/>
-                                        Resend
+                                        <RefreshCw className="h-3 w-3"/>
+                                        Resend code
                                     </>
                                 )}
                             </Button>
@@ -180,7 +181,7 @@ export const EmailVerificationDialog = ({open, onOpenChange, email}: EmailVerifi
                                 onClick={handleOpenVerificationPage}
                                 className="flex-1 border-border text-foreground hover:bg-accent"
                             >
-                                <ExternalLink className="h-3 w-3 mr-1"/>
+                                <ExternalLink className="h-3 w-3"/>
                                 Open Page
                             </Button>
                         </div>

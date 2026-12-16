@@ -1,9 +1,10 @@
 const {body, validationResult} = require('express-validator');
-const {Op} = require('sequelize');
+const {Op, literal, fn, col} = require('sequelize');
 const {Post, Project, User, PostVote, Comment, Attachment, ProjectMembership} = require('../models/associations');
 const {sendPostNotification} = require('../utils/email');
 const {deleteAttachmentsForPost} = require('../utils/attachmentCleanup');
 const {trackPostChanges} = require('../middleware/activityTracker');
+const {toPublicAttachment} = require('../utils/attachmentAccess');
 
 const {
     checkProjectPermission,
@@ -42,11 +43,48 @@ const validateUpdatePost = [
         if (Number.isInteger(value) && value > 0) return true;
         throw new Error('assignee_id must be a positive integer or null');
     }),
-    body('story_points').optional().isInt({min: 1, max: 100}),
-    body('time_estimate').optional().isInt({min: 0, max: 999}),
-    body('due_date').optional().isISO8601(),
+    body('story_points').optional({values: 'null'}).isInt({min: 1, max: 100}),
+    body('time_estimate').optional({values: 'null'}).isInt({min: 0, max: 999}),
+    body('due_date').optional({values: 'null'}).isISO8601(),
     body('labels').optional().isArray(),
 ];
+
+const PRIORITY_RANK = "CASE `Post`.`priority` WHEN 'Critical' THEN 4 WHEN 'High' THEN 3 WHEN 'Medium' THEN 2 ELSE 1 END";
+const VOTE_COUNT = '(SELECT COUNT(*) FROM `post_votes` WHERE `post_votes`.`post_id` = `Post`.`id`)';
+
+const buildPrivacyCondition = (user, isProjectMember) => {
+    if (user && (user.is_admin || isProjectMember)) return null;
+    if (!user) return {is_private: false};
+    return {[Op.or]: [{is_private: false}, {author_id: user.id}]};
+};
+
+const buildSearchCondition = (search) => ({
+    [Op.or]: ['title', 'description', 'labels'].map(field => ({[field]: {[Op.like]: `%${search}%`}})),
+});
+
+const listIncludes = (privacyCondition) => [
+    {model: User, as: 'author', attributes: ['id', 'username', 'profile_picture']},
+    {model: User, as: 'assignee', attributes: ['id', 'username', 'profile_picture']},
+    {model: PostVote, as: 'votes', attributes: ['user_id', 'post_id'], separate: true},
+    {model: Comment, as: 'comments', attributes: ['id', 'post_id'], separate: true},
+    {
+        model: Post,
+        as: 'sub_issues',
+        attributes: ['id', 'title', 'status', 'priority', 'issue_type', 'assignee_id', 'parent_issue_id', 'created_at'],
+        where: privacyCondition || undefined,
+        separate: true,
+    },
+];
+
+const toListItem = (post, user, isProjectMember) => ({
+    ...post.toJSON(),
+    vote_count: post.votes.length,
+    user_voted: user ? post.votes.some(vote => vote.user_id === user.id) : false,
+    can_change_status: canChangePostStatus(user, post, isProjectMember, user?.is_admin),
+    comment_count: post.comments.length,
+    sub_issue_count: post.sub_issues.length,
+    sub_issues_closed_count: post.sub_issues.filter(sub => sub.status === 'Closed').length,
+});
 
 const createPost = async (req, res) => {
     try {
@@ -101,9 +139,10 @@ const createPost = async (req, res) => {
             postData.parent_issue_id = parent_issue_id;
         }
 
+        if (issue_type) postData.issue_type = issue_type;
+
         if (canEditMgrFields) {
             if (priority) postData.priority = priority;
-            if (issue_type) postData.issue_type = issue_type;
             if (assignee_id !== undefined) postData.assignee_id = assignee_id;
             if (story_points !== undefined) postData.story_points = story_points;
             if (time_estimate !== undefined) postData.time_estimate = time_estimate;
@@ -189,30 +228,13 @@ const getKanbanPosts = async (req, res) => {
             }
         }
 
-        let searchConditions = null;
-        if (search) {
-            searchConditions = [
-                {title: {[Op.like]: `%${search}%`}},
-                {description: {[Op.like]: `%${search}%`}},
-                {labels: {[Op.like]: `%${search}%`}},
-            ];
-        }
-
         let isProjectMember = false;
         if (req.user) {
             const permission = await checkProjectPermission(req.user.id, projectId);
             isProjectMember = permission.hasAccess;
         }
 
-        let privacyConditions = null;
-        if (!req.user) {
-            privacyConditions = [{is_private: false}];
-        } else if (!req.user.is_admin && !isProjectMember) {
-            privacyConditions = [
-                {is_private: false},
-                {author_id: req.user.id, is_private: true},
-            ];
-        }
+        const privacyCondition = buildPrivacyCondition(req.user, isProjectMember);
 
         const buildWhereClause = (status, includeTimeFilter = false) => {
             const where = {...baseWhere, status};
@@ -223,36 +245,12 @@ const getKanbanPosts = async (req, res) => {
                 where.updated_at = {[Op.gte]: thirtyDaysAgo};
             }
 
-            const conditions = [];
-            if (searchConditions) conditions.push(...searchConditions);
-            if (privacyConditions) conditions.push(...privacyConditions);
-
-            if (conditions.length > 0) {
-                where[Op.or] = conditions;
-            }
+            where[Op.and] = [privacyCondition, search && buildSearchCondition(search)].filter(Boolean);
 
             return where;
         };
 
-        const includeOptions = [
-            {model: User, as: 'author', attributes: ['id', 'username', 'email', 'profile_picture']},
-            {model: User, as: 'assignee', attributes: ['id', 'username', 'email', 'profile_picture']},
-            {model: PostVote, as: 'votes', attributes: ['user_id']},
-            {
-                model: Comment,
-                as: 'comments',
-                attributes: ['id'],
-                separate: true,
-            },
-            {
-                model: Post,
-                as: 'sub_issues',
-                attributes: ['id', 'title', 'status', 'priority', 'issue_type', 'assignee_id', 'created_at'],
-                include: [
-                    {model: User, as: 'assignee', attributes: ['id', 'username', 'profile_picture']}
-                ]
-            }
-        ];
+        const includeOptions = listIncludes(privacyCondition);
 
         const [openCount, inProgressCount, closedCount, recentClosedCount] = await Promise.all([
             Post.count({where: buildWhereClause('Open')}),
@@ -267,36 +265,27 @@ const getKanbanPosts = async (req, res) => {
             Post.findAll({
                 where: buildWhereClause('Open'),
                 include: includeOptions,
-                order: [['created_at', 'DESC']],
+                order: [['created_at', 'DESC'], ['id', 'DESC']],
                 limit: parseInt(column_limit),
                 offset: offset,
             }),
             Post.findAll({
                 where: buildWhereClause('In Progress'),
                 include: includeOptions,
-                order: [['updated_at', 'DESC']],
+                order: [['updated_at', 'DESC'], ['id', 'DESC']],
                 limit: parseInt(column_limit),
                 offset: offset,
             }),
             Post.findAll({
                 where: buildWhereClause('Closed', true),
                 include: includeOptions,
-                order: [['updated_at', 'DESC']],
+                order: [['updated_at', 'DESC'], ['id', 'DESC']],
                 limit: parseInt(column_limit),
                 offset: offset,
             })
         ]);
 
-        const processPostsWithVotes = (posts) => {
-            return posts.map(post => ({
-                ...post.toJSON(),
-                vote_count: post.votes.length,
-                user_voted: req.user ? post.votes.some(vote => vote.user_id === req.user.id) : false,
-                comment_count: post.comments.length,
-                sub_issue_count: post.sub_issues.length,
-                sub_issues_closed_count: post.sub_issues.filter(sub => sub.status === 'Closed').length,
-            }));
-        };
+        const processPostsWithVotes = (posts) => posts.map(post => toListItem(post, req.user, isProjectMember));
 
         const response = {
             columns: {
@@ -389,144 +378,39 @@ const getPosts = async (req, res) => {
             isProjectMember = permission.hasAccess;
         }
 
-        let privacyConditions = null;
-        if (!req.user) {
-            privacyConditions = [{is_private: false}];
-        } else if (!req.user.is_admin && !isProjectMember) {
-            privacyConditions = [
-                {is_private: false},
-                {author_id: req.user.id, is_private: true},
-            ];
-        }
-
-        if (privacyConditions) {
-            where[Op.or] = privacyConditions;
-        }
-
-        if (search) {
-            const searchConditions = [
-                {title: {[Op.like]: `%${search}%`}},
-                {description: {[Op.like]: `%${search}%`}},
-                {labels: {[Op.like]: `%${search}%`}},
-            ];
-            
-            if (where[Op.or]) {
-                where[Op.and] = [
-                    {[Op.or]: where[Op.or]},
-                    {[Op.or]: searchConditions}
-                ];
-                delete where[Op.or];
-            } else {
-                where[Op.or] = searchConditions;
-            }
-        }
+        const privacyCondition = buildPrivacyCondition(req.user, isProjectMember);
+        const conditions = [privacyCondition, search && buildSearchCondition(search)].filter(Boolean);
 
         if (view_mode === 'kanban' && (!status || status === 'all' || status === 'Closed')) {
             const thirtyDaysAgo = new Date();
             thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-            if (where[Op.or]) {
-                where[Op.or] = [
-                    ...where[Op.or],
-                    {
-                        status: {[Op.ne]: 'Closed'}
-                    },
-                    {
-                        status: 'Closed',
-                        updated_at: {[Op.gte]: thirtyDaysAgo}
-                    }
-                ];
-            } else {
-                where[Op.or] = [
-                    {
-                        status: {[Op.ne]: 'Closed'}
-                    },
-                    {
-                        status: 'Closed',
-                        updated_at: {[Op.gte]: thirtyDaysAgo}
-                    }
-                ];
-            }
-        }
-
-        let orderClause;
-        const validSorts = ['created_at', 'updated_at', 'title', 'vote_count', 'priority', 'due_date'];
-        const validOrders = ['ASC', 'DESC'];
-        
-        if (validSorts.includes(sort) && validOrders.includes(order.toUpperCase())) {
-            if (sort === 'vote_count') {
-                orderClause = [['created_at', 'DESC']];
-            } else if (sort === 'priority') {
-                orderClause = [
-                    ['priority', 'DESC'],
-                    ['created_at', 'DESC']
-                ];
-            } else {
-                orderClause = [[sort, order.toUpperCase()]];
-            }
-        } else {
-            orderClause = [['created_at', 'DESC']];
-        }
-
-        const findOptions = {
-            where,
-            include: [
-                {model: User, as: 'author', attributes: ['id', 'username', 'email', 'profile_picture']},
-                {model: User, as: 'assignee', attributes: ['id', 'username', 'email', 'profile_picture']},
-                {
-                    model: PostVote, 
-                    as: 'votes', 
-                    attributes: ['user_id'],
-                    separate: true
-                },
-                {
-                    model: Comment,
-                    as: 'comments',
-                    attributes: ['id'],
-                    separate: true,
-                },
-                {
-                    model: Post,
-                    as: 'sub_issues',
-                    attributes: ['id', 'title', 'status', 'priority', 'issue_type', 'assignee_id', 'created_at'],
-                    include: [
-                        {model: User, as: 'assignee', attributes: ['id', 'username', 'profile_picture']}
-                    ]
-                }
-            ],
-            order: orderClause,
-        };
-
-        if (view_mode === 'kanban') {
-            findOptions.limit = 1000;
-        } else {
-            findOptions.limit = parseInt(limit);
-            findOptions.offset = offset;
-        }
-
-        const {count, rows: posts} = await Post.findAndCountAll(findOptions);
-
-        let postsWithVotes = posts.map(post => ({
-            ...post.toJSON(),
-            vote_count: post.votes.length,
-            user_voted: req.user ? post.votes.some(vote => vote.user_id === req.user.id) : false,
-            comment_count: post.comments.length,
-            sub_issue_count: post.sub_issues.length,
-            sub_issues_closed_count: post.sub_issues.filter(sub => sub.status === 'Closed').length,
-        }));
-
-        if (sort === 'vote_count') {
-            postsWithVotes.sort((a, b) => {
-                const direction = order.toUpperCase() === 'DESC' ? -1 : 1;
-                return direction * (a.vote_count - b.vote_count);
+            conditions.push({
+                [Op.or]: [
+                    {status: {[Op.ne]: 'Closed'}},
+                    {updated_at: {[Op.gte]: thirtyDaysAgo}},
+                ],
             });
         }
 
-        if (view_mode === 'list' && sort === 'vote_count') {
-            const startIndex = offset;
-            const endIndex = startIndex + parseInt(limit);
-            postsWithVotes = postsWithVotes.slice(startIndex, endIndex);
-        }
+        where[Op.and] = conditions;
+
+        const direction = String(order).toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+        const orderClause = {
+            vote_count: [[literal(VOTE_COUNT), direction]],
+            priority: [[literal(PRIORITY_RANK), direction]],
+            due_date: [[literal('`Post`.`due_date` IS NULL'), 'ASC'], ['due_date', direction]],
+            title: [[fn('lower', col('Post.title')), direction]],
+            updated_at: [['updated_at', direction]],
+        }[sort] || [['created_at', direction]];
+
+        const {count, rows: posts} = await Post.findAndCountAll({
+            where,
+            include: listIncludes(privacyCondition),
+            order: [...orderClause, ['created_at', 'DESC'], ['id', 'DESC']],
+            ...(view_mode === 'kanban' ? {limit: 1000} : {limit: parseInt(limit), offset}),
+        });
+
+        const postsWithVotes = posts.map(post => toListItem(post, req.user, isProjectMember));
 
         const response = {
             posts: postsWithVotes,
@@ -560,6 +444,34 @@ const getPosts = async (req, res) => {
     }
 };
 
+const getAssignees = async (req, res) => {
+    try {
+        const {projectId} = req.params;
+        const isProjectMember = req.user ? (await checkProjectPermission(req.user.id, projectId)).hasAccess : false;
+
+        const rows = await Post.findAll({
+            where: {
+                project_id: projectId,
+                assignee_id: {[Op.ne]: null},
+                ...buildPrivacyCondition(req.user, isProjectMember),
+            },
+            attributes: ['assignee_id'],
+            group: ['assignee_id'],
+            raw: true,
+        });
+        const assignees = await User.findAll({
+            where: {id: rows.map(row => row.assignee_id)},
+            attributes: ['id', 'username', 'profile_picture'],
+            order: [['username', 'ASC']],
+        });
+
+        res.json({assignees});
+    } catch (error) {
+        console.error('Get assignees error:', error);
+        res.status(500).json({error: 'Internal server error'});
+    }
+};
+
 const getPost = async (req, res) => {
     try {
         const {projectId, id} = req.params;
@@ -572,8 +484,8 @@ const getPost = async (req, res) => {
         const post = await Post.findOne({
             where: {id, project_id: projectId},
             include: [
-                {model: User, as: 'author', attributes: ['id', 'username', 'email', 'profile_picture']},
-                {model: User, as: 'assignee', attributes: ['id', 'username', 'email', 'profile_picture']},
+                {model: User, as: 'author', attributes: ['id', 'username', 'profile_picture']},
+                {model: User, as: 'assignee', attributes: ['id', 'username', 'profile_picture']},
                 {model: Project, attributes: ['id', 'name']},
                 {model: PostVote, as: 'votes', attributes: ['user_id']},
                 {
@@ -587,7 +499,7 @@ const getPost = async (req, res) => {
                 {
                     model: Post,
                     as: 'parent_issue',
-                    attributes: ['id', 'title'],
+                    attributes: ['id', 'title', 'is_private', 'author_id'],
                     include: [
                         {model: User, as: 'author', attributes: ['id', 'username']}
                     ]
@@ -604,7 +516,7 @@ const getPost = async (req, res) => {
                 related_type: 'post',
                 related_id: id
             },
-            attributes: ['id', 'original_filename', 'file_path', 'uploaded_at']
+            order: [['uploaded_at', 'ASC']],
         });
 
         let isProjectMember = false;
@@ -617,8 +529,13 @@ const getPost = async (req, res) => {
             return res.status(403).json({error: 'Access denied'});
         }
 
+        const canView = (other) => canViewPrivatePost(req.user, other, isProjectMember, req.user?.is_admin);
+        const subIssues = (post.sub_issues || []).filter(canView);
+
         const postWithVotes = {
             ...post.toJSON(),
+            sub_issues: subIssues,
+            parent_issue: post.parent_issue && canView(post.parent_issue) ? post.parent_issue : null,
             vote_count: post.votes.length,
             user_voted: req.user ? post.votes.some(vote => vote.user_id === req.user.id) : false,
             can_edit: req.user ? canEditPost(req.user, post, isProjectMember, req.user.is_admin) : false,
@@ -626,9 +543,9 @@ const getPost = async (req, res) => {
             can_change_status: req.user ? canChangePostStatus(req.user, post, isProjectMember, req.user.is_admin) : false,
             can_edit_manager_fields: req.user ? canEditManagerFields(req.user, isProjectMember, req.user.is_admin) : false,
             can_create_sub_issue: req.user ? canCreateSubIssue(req.user, isProjectMember, req.user.is_admin) : false,
-            sub_issue_count: post.sub_issues ? post.sub_issues.length : 0,
-            sub_issues_closed_count: post.sub_issues ? post.sub_issues.filter(sub => sub.status === 'Closed').length : 0,
-            attachments: attachments
+            sub_issue_count: subIssues.length,
+            sub_issues_closed_count: subIssues.filter(sub => sub.status === 'Closed').length,
+            attachments: attachments.map(toPublicAttachment)
         };
 
         res.json({post: postWithVotes});
@@ -864,6 +781,7 @@ module.exports = {
     createPost,
     getPosts,
     getKanbanPosts,
+    getAssignees,
     getPost,
     updatePost,
     deletePost,

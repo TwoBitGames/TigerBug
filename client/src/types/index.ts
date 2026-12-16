@@ -17,6 +17,7 @@ export interface Project {
     description: string;
     logo_url?: string | null;
     disable_issue_creation?: boolean;
+    suggested_labels?: string[] | null;
     crash_reports_enabled?: boolean;
     crash_reports_template?: string | null;
     crash_reports_min_version?: string | null;
@@ -27,9 +28,9 @@ export interface Attachment {
     id: number;
     related_type: 'post' | 'comment';
     related_id: number;
-    file_path: string;
     original_filename: string;
     uploaded_at: string;
+    url: string;
 }
 
 export interface Post {
@@ -63,6 +64,7 @@ export interface Post {
     can_edit_manager_fields?: boolean;
     can_create_sub_issue?: boolean;
     sub_issues?: Post[];
+    comment_count?: number;
     parent_issue?: Post;
     sub_issue_count?: number;
     sub_issues_closed_count?: number;
@@ -110,6 +112,7 @@ export interface CreateProjectData {
     name: string;
     description: string;
     disable_issue_creation?: boolean;
+    suggested_labels?: string[];
 }
 
 export interface CreatePostData {
@@ -133,9 +136,9 @@ export interface UpdatePostData {
     priority?: 'Low' | 'Medium' | 'High' | 'Critical';
     issue_type?: 'Bug' | 'Feature';
     assignee_id?: number | null;
-    story_points?: number;
-    time_estimate?: number;
-    due_date?: string;
+    story_points?: number | null;
+    time_estimate?: number | null;
+    due_date?: string | null;
     labels?: string[];
     is_private?: boolean;
 }
@@ -200,6 +203,7 @@ export interface BrandingConfig {
         discord?: string;
     } | null;
     client_url: string | null;
+    primary_color: string | null;
     created_at?: string;
     updated_at?: string;
 }
@@ -219,6 +223,7 @@ export interface UpdateBrandingConfigData {
         discord?: string;
     } | null;
     client_url?: string | null;
+    primary_color?: string | null;
 }
 
 export interface NotificationPreferences {

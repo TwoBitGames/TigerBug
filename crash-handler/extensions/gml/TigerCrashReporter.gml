@@ -3,8 +3,6 @@ global.tiger_project_id = 0;
 global.tiger_version = "";
 
 #define tiger_set_server
-/// @description Set the server URL for crash reporting
-/// @param {string} url The server URL (must include http:// or https://)
 var url = argument0;
 
 if (!string_starts_with(url, "http://") && !string_starts_with(url, "https://")) {
@@ -20,8 +18,6 @@ global.tiger_server_url = url;
 return true;
 
 #define tiger_set_project_id
-/// @description Set the project ID for crash reporting
-/// @param {real} project_id The project ID (must be > 0)
 var project_id = argument0;
 
 if (project_id <= 0) {
@@ -33,15 +29,10 @@ global.tiger_project_id = project_id;
 return true;
 
 #define tiger_set_version
-/// @description Set the version string for crash reporting
-/// @param {string} version The version string
 global.tiger_version = argument0;
 return true;
 
 #define tiger_send_report
-/// @description Send a crash report to the server
-/// @param {string} crash_data The crash data (will be base64 encoded automatically)
-/// @param {string} user_story [Optional] User story describing what the user was doing when the crash occurred (will be base64 encoded automatically)
 var crash_data = argument0;
 var user_story = "";
 

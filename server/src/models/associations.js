@@ -26,36 +26,30 @@ Project.belongsToMany(User, {
   as: 'members'
 });
 
-// Direct associations for easier querying
 User.hasMany(ProjectMembership, { foreignKey: 'user_id' });
 ProjectMembership.belongsTo(User, { foreignKey: 'user_id' });
 
 Project.hasMany(ProjectMembership, { foreignKey: 'project_id' });
 ProjectMembership.belongsTo(Project, { foreignKey: 'project_id' });
 
-// Post associations
 Project.hasMany(Post, { foreignKey: 'project_id', as: 'posts' });
 Post.belongsTo(Project, { foreignKey: 'project_id' });
 
 User.hasMany(Post, { foreignKey: 'author_id', as: 'posts' });
 Post.belongsTo(User, { foreignKey: 'author_id', as: 'author' });
 
-// Post assignee association
 User.hasMany(Post, { foreignKey: 'assignee_id', as: 'assigned_posts' });
 Post.belongsTo(User, { foreignKey: 'assignee_id', as: 'assignee' });
 
-// Post parent-child associations for sub-issues
 Post.hasMany(Post, { foreignKey: 'parent_issue_id', as: 'sub_issues' });
 Post.belongsTo(Post, { foreignKey: 'parent_issue_id', as: 'parent_issue' });
 
-// Comment associations
 Post.hasMany(Comment, { foreignKey: 'post_id', as: 'comments' });
 Comment.belongsTo(Post, { foreignKey: 'post_id' });
 
 User.hasMany(Comment, { foreignKey: 'author_id', as: 'comments' });
 Comment.belongsTo(User, { foreignKey: 'author_id', as: 'author' });
 
-// PostVote associations
 User.hasMany(PostVote, { foreignKey: 'user_id' });
 PostVote.belongsTo(User, { foreignKey: 'user_id' });
 

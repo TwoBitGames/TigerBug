@@ -7,6 +7,7 @@ import {
     DialogTitle,
 } from '../ui/dialog';
 import {Button} from '../ui/button';
+import {attachmentsApi} from '@/services/api';
 import type {Attachment} from '@/types';
 import {isImageFile, isTextFile} from './fileUtils';
 
@@ -15,7 +16,7 @@ interface AttachmentDialogProps {
     onClose: () => void;
     attachment: Attachment | null;
     canEdit: boolean;
-    onDownload: (attachmentId: number) => void;
+    onDownload: (attachment: Attachment) => void;
     onDelete: (attachmentId: number) => void;
 }
 
@@ -51,14 +52,7 @@ export const AttachmentDialog = ({
         setPreviewError(null);
         
         try {
-            const response = await fetch(`/api/attachments/${attachmentId}/preview`);
-            if (!response.ok) {
-                const error = await response.json();
-                throw new Error(error.error || 'Failed to load preview');
-            }
-            
-            const preview = await response.json();
-            setTextPreview(preview);
+            setTextPreview(await attachmentsApi.getPreview(attachmentId));
         } catch (error) {
             console.error('Failed to load text preview:', error);
             setPreviewError(error instanceof Error ? error.message : 'Failed to load preview');
@@ -74,7 +68,7 @@ export const AttachmentDialog = ({
             return (
                 <div className="flex items-center justify-center p-4">
                     <img
-                        src={`/api/attachments/${attachment.id}`}
+                        src={attachment.url}
                         alt={attachment.original_filename}
                         className="max-w-full max-h-[70vh] object-contain rounded-lg"
                     />
@@ -149,10 +143,10 @@ export const AttachmentDialog = ({
                 <div className="flex justify-center space-x-2 pb-4">
                     <Button
                         variant="outline"
-                        onClick={() => attachment && onDownload(attachment.id)}
+                        onClick={() => attachment && onDownload(attachment)}
                         className="border-zinc-600 text-zinc-300 hover:bg-zinc-700"
                     >
-                        <Download className="h-4 w-4 mr-2"/>
+                        <Download className="h-4 w-4"/>
                         Download
                     </Button>
                     {canEdit && attachment && (

@@ -1,15 +1,14 @@
-import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
+import {Card, CardContent} from '@/components/ui/card';
+import {EmptyState} from '@/components/ui/states';
+import {Pagination} from '@/components/ui/pagination';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {
-    Activity,
     Bug,
     Eye,
     Clock,
     Trash2,
-    ChevronLeft,
-    ChevronRight,
     FileText
 } from 'lucide-react';
 import type {CrashReport} from '@/types';
@@ -27,6 +26,7 @@ interface CrashReportsTableProps {
     onViewDetails: (crash: CrashReport) => void;
     onDeleteCrashReport: (crashId: number, crashError?: string) => void;
     onPageChange: (newPage: number) => void;
+    isFiltered: boolean;
 }
 
 const getStatusVariant = (status: string) => {
@@ -59,16 +59,17 @@ export const CrashReportsTable = ({
                                       pagination,
                                       onViewDetails,
                                       onDeleteCrashReport,
-                                      onPageChange
+                                      onPageChange,
+                                      isFiltered
                                   }: CrashReportsTableProps) => {
+    if (crashReports.length === 0) {
+        return isFiltered
+            ? <EmptyState icon={<Bug/>} title="No matching crash reports" description="Try another search term or status."/>
+            : <EmptyState icon={<Bug/>} title="No crash reports" description="When your game sends a crash, it shows up here for review."/>;
+    }
+
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    <Activity className="h-5 w-5"/>
-                    Crash Reports
-                </CardTitle>
-            </CardHeader>
+        <Card className="overflow-hidden py-0">
             <CardContent className="p-0">
                 <div className="overflow-x-auto">
                     <Table>
@@ -134,7 +135,7 @@ export const CrashReportsTable = ({
                                                 onClick={() => onViewDetails(crash)}
                                                 className="h-8"
                                             >
-                                                <Eye className="h-4 w-4 mr-1"/>
+                                                <Eye className="h-4 w-4"/>
                                                 View
                                             </Button>
                                             <Button
@@ -143,7 +144,7 @@ export const CrashReportsTable = ({
                                                 onClick={() => onDeleteCrashReport(crash.id, crash.error_message)}
                                                 className="h-8 text-destructive hover:text-destructive"
                                             >
-                                                <Trash2 className="h-4 w-4 mr-1"/>
+                                                <Trash2 className="h-4 w-4"/>
                                                 Delete
                                             </Button>
                                         </div>
@@ -155,48 +156,17 @@ export const CrashReportsTable = ({
                 </div>
 
                 {pagination.totalPages > 1 && (
-                    <div className="flex items-center justify-between p-6 border-t">
-                        <div className="text-sm text-muted-foreground">
-                            Showing {((pagination.page - 1) * pagination.limit) + 1} to{' '}
-                            {Math.min(pagination.page * pagination.limit, pagination.total)} of{' '}
-                            {pagination.total} results
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onPageChange(pagination.page - 1)}
-                                disabled={!pagination.hasPrev}
-                            >
-                                <ChevronLeft className="h-4 w-4"/>
-                                Previous
-                            </Button>
-                            <span className="text-sm font-medium px-3">
-                Page {pagination.page} of {pagination.totalPages}
-              </span>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onPageChange(pagination.page + 1)}
-                                disabled={!pagination.hasNext}
-                            >
-                                Next
-                                <ChevronRight className="h-4 w-4"/>
-                            </Button>
-                        </div>
-                    </div>
+                    <Pagination
+                        className="border-t border-border p-4"
+                        page={pagination.page}
+                        totalPages={pagination.totalPages}
+                        total={pagination.total}
+                        pageSize={pagination.limit}
+                        itemName="reports"
+                        onPageChange={onPageChange}
+                    />
                 )}
 
-                {crashReports.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-12">
-                        <Bug className="h-12 w-12 text-muted-foreground mb-4"/>
-                        <h3 className="text-lg font-semibold mb-2">No Crash Reports</h3>
-                        <p className="text-muted-foreground text-center max-w-md">
-                            No crash reports found for this project. When crashes occur, they'll appear here for review
-                            and management.
-                        </p>
-                    </div>
-                )}
             </CardContent>
         </Card>
     );

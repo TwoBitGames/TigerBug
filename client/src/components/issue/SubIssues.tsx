@@ -7,13 +7,11 @@ import {
     Plus,
     Target,
     GitBranch,
-    Circle,
-    CheckCircle,
-    Clock,
     Lock
 } from 'lucide-react';
 import {PriorityBadge} from '../ui/priority-badge';
 import {IssueTypeBadge} from '../ui/issue-type-badge';
+import {StatusIcon} from './status';
 import type {Post} from '@/types';
 import {formatDistanceToNow} from 'date-fns';
 
@@ -30,19 +28,6 @@ export const SubIssues: React.FC<SubIssuesProps> = ({
                                                     }) => {
     const subIssues = issue.sub_issues || [];
     const canCreateSubIssue = issue.can_create_sub_issue;
-
-    const getStatusIcon = (status: string) => {
-        switch (status) {
-            case 'Open':
-                return <Circle className="h-3 w-3 text-blue-400"/>;
-            case 'In Progress':
-                return <Clock className="h-3 w-3 text-yellow-400"/>;
-            case 'Closed':
-                return <CheckCircle className="h-3 w-3 text-green-400"/>;
-            default:
-                return <Circle className="h-3 w-3 text-gray-400"/>;
-        }
-    };
 
     if (subIssues.length === 0 && !canCreateSubIssue) {
         return null;
@@ -81,7 +66,7 @@ export const SubIssues: React.FC<SubIssuesProps> = ({
                         onClick={onCreateSubIssue}
                         className="border-primary/30 text-primary hover:bg-primary/10 hover:border-primary/50 transition-all"
                     >
-                        <Plus className="h-4 w-4 mr-2"/>
+                        <Plus className="h-4 w-4"/>
                         Add Sub-Issue
                     </Button>
                 )}
@@ -107,7 +92,7 @@ export const SubIssues: React.FC<SubIssuesProps> = ({
                                     <div className="flex items-center justify-between">
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-start gap-2 mb-2">
-                                                {getStatusIcon(subIssue.status)}
+                                                <StatusIcon status={subIssue.status} className="size-3.5"/>
                                                 <h4 className="font-medium text-sm text-foreground leading-tight flex-1 truncate group-hover:text-primary transition-colors">
                                                     {subIssue.title}
                                                 </h4>
@@ -117,8 +102,8 @@ export const SubIssues: React.FC<SubIssuesProps> = ({
 
                                             <div className="flex items-center justify-between text-xs">
                                                 <div className="flex items-center space-x-2">
-                                                    <PriorityBadge priority={subIssue.priority || 'Medium'} size="sm"/>
-                                                    <IssueTypeBadge issueType={subIssue.issue_type || 'Bug'} size="sm"/>
+                                                    <IssueTypeBadge issueType={subIssue.issue_type || 'Bug'}/>
+                                                    <PriorityBadge priority={subIssue.priority || 'Medium'}/>
                                                     {subIssue.is_private && (
                                                         <div title="Private Issue">
                                                             <Lock className="h-3 w-3 text-orange-400"/>

@@ -1,118 +1,58 @@
-import { formatDistanceToNow } from 'date-fns';
-import { User, Calendar, Tag, Lock, ArrowUpFromLine, Loader2 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { PriorityBadge } from '../ui/priority-badge';
-import { IssueTypeBadge } from '../ui/issue-type-badge';
-import { MarkdownRenderer } from '../MarkdownRenderer';
-import type { Post } from '../../types';
+import {Link} from 'react-router-dom';
+import {formatDistanceToNow} from 'date-fns';
+import {CornerLeftUp, Lock} from 'lucide-react';
+import {Badge} from '../ui/badge';
+import {UserAvatar} from '../ui/user-avatar';
+import {PriorityBadge} from '../ui/priority-badge';
+import {IssueTypeBadge} from '../ui/issue-type-badge';
+import {MarkdownRenderer} from '../MarkdownRenderer';
+import {StatusBadge} from './status';
+import {VoteButton} from './VoteButton';
+import type {Post} from '@/types';
 
-interface IssueCardProps {
-    issue: Post;
-    isAuthenticated: boolean;
-    isVoting?: boolean;
-    onToggleVote: () => void;
-}
-
-export const IssueCard = ({ issue, isAuthenticated, isVoting = false, onToggleVote }: IssueCardProps) => {
-    const getStatusBadgeVariant = (status: string) => {
-        switch (status) {
-            case 'Open':
-                return 'outline';
-            case 'In Progress':
-                return 'secondary';
-            case 'Closed':
-                return 'outline';
-            default:
-                return 'outline';
-        }
-    };
-
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'Open':
-                return 'text-green-400 border-green-400';
-            case 'In Progress':
-                return 'text-yellow-400 border-yellow-400';
-            case 'Closed':
-                return 'text-gray-400 border-gray-400';
-            default:
-                return 'text-gray-400 border-gray-400';
-        }
-    };
-
-    return (
-        <Card className="bg-card border-border backdrop-blur-xl">
-            <CardHeader>
-                <div className="flex items-start justify-between">
-                    <div className="flex-1 space-y-3">
-                        <div className="space-y-3">
-                            <CardTitle className="text-xl text-foreground">{issue.title}</CardTitle>
-                            <div className="flex items-center space-x-4 text-sm text-muted-foreground">
-                                <div className="flex items-center space-x-2">
-                                    <User className="h-4 w-4"/>
-                                    <span>{issue.author?.username || 'Unknown'}</span>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <Calendar className="h-4 w-4"/>
-                                    <span>{formatDistanceToNow(new Date(issue.created_at), {addSuffix: true})}</span>
-                                </div>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                                <Badge variant={getStatusBadgeVariant(issue.status)}
-                                       className={getStatusColor(issue.status)}>
-                                    <Tag className="h-3 w-3 mr-1"/>
-                                    {issue.status}
-                                </Badge>
-                                <PriorityBadge priority={issue.priority || 'Medium'} size="sm"/>
-                                <IssueTypeBadge issueType={issue.issue_type || 'Bug'} size="sm"/>
-                                {issue.is_private && (
-                                    <Badge variant="outline" className="text-orange-400 border-orange-400">
-                                        <Lock className="h-3 w-3 mr-1"/>
-                                        Private
-                                    </Badge>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center space-x-2 ml-4">
-                        {isAuthenticated && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={onToggleVote}
-                                disabled={isVoting}
-                                className={`border-border flex items-center space-x-1 cursor-pointer ${
-                                    issue.user_voted ? 'bg-primary/20 text-primary border-primary' : 'text-muted-foreground'
-                                }`}
-                            >
-                                {isVoting ? (
-                                    <Loader2 className="h-4 w-4 animate-spin"/>
-                                ) : (
-                                    <ArrowUpFromLine className="h-4 w-4"/>
-                                )}
-                                <span>{issue.vote_count || 0}</span>
-                            </Button>
-                        )}
-
-                        {!isAuthenticated && (
-                            <div className="flex items-center space-x-1 text-muted-foreground text-sm">
-                                <ArrowUpFromLine className="h-4 w-4"/>
-                                <span>{issue.vote_count || 0} votes</span>
-                            </div>
-                        )}
-                    </div>
+export const IssueCard = ({issue, onToggleVote}: {issue: Post; onToggleVote: () => void}) => (
+    <article className="rounded-xl border border-border bg-card p-5 sm:p-6">
+        <header className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-3">
+                {issue.parent_issue && (
+                    <Link
+                        to={`/projects/${issue.project_id}/issues/${issue.parent_issue.id}`}
+                        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                        <CornerLeftUp className="size-3.5"/>
+                        Part of {issue.parent_issue.title}
+                    </Link>
+                )}
+                <h1 className="text-xl font-semibold leading-snug break-words sm:text-2xl">
+                    {issue.title} <span className="font-normal text-muted-foreground">#{issue.id}</span>
+                </h1>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={issue.status}/>
+                    <IssueTypeBadge issueType={issue.issue_type || 'Bug'}/>
+                    <PriorityBadge priority={issue.priority || 'Medium'}/>
+                    {issue.is_private && (
+                        <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                            <Lock/>
+                            Private
+                        </Badge>
+                    )}
                 </div>
-            </CardHeader>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <UserAvatar user={issue.author} className="size-5" fallbackClassName="text-[10px]"/>
+                    <span>{issue.author?.username || 'Unknown'}</span>
+                    <span aria-hidden>·</span>
+                    <time dateTime={issue.created_at} title={new Date(issue.created_at).toLocaleString()}>
+                        {formatDistanceToNow(new Date(issue.created_at), {addSuffix: true})}
+                    </time>
+                </div>
+            </div>
+            <VoteButton count={issue.vote_count || 0} voted={!!issue.user_voted} onToggle={onToggleVote}/>
+        </header>
 
-            <CardContent>
-                <MarkdownRenderer 
-                    content={issue.description} 
-                    className="overflow-hidden break-all word-break-break-all overflow-wrap-anywhere hyphens-auto"
-                />
-            </CardContent>
-        </Card>
-    );
-};
+        <div className="mt-5 border-t border-border pt-5">
+            {issue.description?.trim()
+                ? <MarkdownRenderer content={issue.description} className="break-words"/>
+                : <p className="text-sm italic text-muted-foreground">No description</p>}
+        </div>
+    </article>
+);

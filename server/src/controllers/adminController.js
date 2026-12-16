@@ -282,7 +282,9 @@ const testSMTPConfig = async (req, res) => {
         await refreshMailer();
 
         try {
-            await sendSimpleTestEmail(test_email);
+            if (!await sendSimpleTestEmail(test_email)) {
+                throw new Error('The mail server did not accept the message');
+            }
 
             res.json({
                 message: 'Test email sent successfully',
@@ -324,7 +326,7 @@ const getBrandingConfig = async (req, res) => {
 
 const updateBrandingConfig = async (req, res) => {
     try {
-        const {app_name, logo_url, social_links, client_url} = req.body;
+        const {app_name, logo_url, social_links, client_url, primary_color} = req.body;
 
         if (!app_name || app_name.trim().length === 0) {
             return res.status(400).json({error: 'App name is required'});
@@ -340,6 +342,10 @@ const updateBrandingConfig = async (req, res) => {
 
         if (client_url && client_url.length > 500) {
             return res.status(400).json({error: 'Client URL must be 500 characters or less'});
+        }
+
+        if (primary_color && !/^#[0-9a-f]{6}$/i.test(primary_color)) {
+            return res.status(400).json({error: 'Primary color must be a hex color like #ff7a1a'});
         }
 
         if (social_links) {
@@ -366,6 +372,10 @@ const updateBrandingConfig = async (req, res) => {
             social_links: social_links || null,
             client_url: client_url || null,
         };
+
+        if (primary_color !== undefined) {
+            updateData.primary_color = primary_color || null;
+        }
 
         if (brandingConfig) {
             await brandingConfig.update(updateData);
@@ -432,14 +442,7 @@ const uploadBrandingAsset = async (req, res) => {
 
         res.json({
             message: `Branding ${type} uploaded successfully`,
-            brandingConfig: {
-                id: brandingConfig.id,
-                app_name: brandingConfig.app_name,
-                logo_url: brandingConfig.logo_url,
-                banner_url: brandingConfig.banner_url,
-                social_links: brandingConfig.social_links,
-                client_url: brandingConfig.client_url,
-            },
+            brandingConfig,
         });
     } catch (error) {
         console.error('Branding asset upload error:', error);
@@ -480,14 +483,7 @@ const deleteBrandingAsset = async (req, res) => {
 
         res.json({
             message: `Branding ${type} deleted successfully`,
-            brandingConfig: {
-                id: brandingConfig.id,
-                app_name: brandingConfig.app_name,
-                logo_url: brandingConfig.logo_url,
-                banner_url: brandingConfig.banner_url,
-                social_links: brandingConfig.social_links,
-                client_url: brandingConfig.client_url,
-            },
+            brandingConfig,
         });
     } catch (error) {
         console.error('Branding asset deletion error:', error);

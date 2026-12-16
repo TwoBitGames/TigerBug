@@ -41,7 +41,7 @@ export const getFileIcon = (filename: string): string => {
 };
 
 export const validateFiles = (files: File[]): { valid: File[], invalid: File[] } => {
-    const maxSize = 10 * 1024 * 1024; // 10MB
+    const maxSize = 10 * 1024 * 1024;
     const allowedTypes = [
         'image/jpeg', 'image/png', 'image/gif', 'image/webp',
         'text/plain', 'application/pdf', 'application/zip',

@@ -44,7 +44,7 @@ const handleOAuthCallback = async (req, res, next) => {
         if (err) {
             console.error('OAuth authentication error:', err);
             const clientUrl = await getClientUrl();
-            return res.redirect(`${clientUrl}/login?error=${encodeURIComponent('Authentication failed')}`);
+            return res.redirect(`${clientUrl}/login?error=${encodeURIComponent(err.userMessage || 'Authentication failed')}`);
         }
 
         if (!result) {
@@ -93,7 +93,7 @@ const handleOAuthCallback = async (req, res, next) => {
 const getOAuthConfigs = async (req, res) => {
     try {
         const configs = await OAuthConfig.findAll({
-            attributes: ['id', 'provider', 'client_id', 'is_enabled', 'scope', 'callback_url'],
+            attributes: ['id', 'provider', 'client_id', 'client_secret', 'is_enabled', 'scope', 'callback_url'],
             order: [['provider', 'ASC']]
         });
 

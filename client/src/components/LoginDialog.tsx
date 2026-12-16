@@ -9,87 +9,66 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from './ui/dialog';
 import {useAuth} from '../contexts/AuthContext';
+import type {PendingVerification} from '../contexts/AuthContext';
+import {Collapse} from './motion';
 import {useDialog} from '../contexts/DialogContext';
-import {LogIn, UserPlus} from 'lucide-react';
+import {Loader2, LogIn, UserPlus} from 'lucide-react';
 import {EmailVerificationDialog} from './EmailVerificationDialog';
 import {PasswordResetDialog} from './PasswordResetDialog';
 import {authApi} from '../services/api';
 import { SiGoogle, SiDiscord } from '@icons-pack/react-simple-icons';
 
-interface LoginDialogProps {
-    children: React.ReactNode;
-}
-
 interface OAuthProvider {
     provider: string;
 }
 
-export const LoginDialog = ({children}: LoginDialogProps) => {
-    const [isOpen, setIsOpen] = useState(false);
+export const LoginDialog = () => {
+    const {login, register, isLoginOpen: isOpen, setLoginOpen: setIsOpen} = useAuth();
+    const {toast} = useDialog();
+
     const [mode, setMode] = useState<'login' | 'register'>('login');
-    const [identifier, setIdentifier] = useState(''); // For login: username or email
-    const [username, setUsername] = useState(''); // For registration
+    const [identifier, setIdentifier] = useState('');
+    const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [showVerificationDialog, setShowVerificationDialog] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [verification, setVerification] = useState<PendingVerification | null>(null);
+    const [isVerificationOpen, setIsVerificationOpen] = useState(false);
     const [showPasswordResetDialog, setShowPasswordResetDialog] = useState(false);
-    const [verificationEmail, setVerificationEmail] = useState('');
     const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([]);
-    const [loadingProviders, setLoadingProviders] = useState(false);
-
-    const {login, register, pendingVerification} = useAuth();
-    const {toast} = useDialog();
 
     useEffect(() => {
-        const loadOAuthProviders = async () => {
-            try {
-                setLoadingProviders(true);
-                const response = await authApi.getOAuthProviders();
-                setOauthProviders(response.providers);
-            } catch (error) {
-                console.error('Failed to load OAuth providers:', error);
-            } finally {
-                setLoadingProviders(false);
-            }
-        };
+        if (!isOpen) return;
 
-        if (isOpen) {
-            loadOAuthProviders();
-        }
+        setError(null);
+        authApi.getOAuthProviders()
+            .then((response) => setOauthProviders(response.providers))
+            .catch((err) => console.error('Failed to load OAuth providers:', err));
     }, [isOpen]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsLoading(true);
+        setError(null);
 
         try {
-            if (mode === 'login') {
-                await login(identifier, password);
-                setIsOpen(false);
-                setIdentifier('');
-                setPassword('');
-            } else {
-                await register(username, email, password);
-                setIsOpen(false);
-                setUsername('');
-                setEmail('');
-                setPassword('');
-            }
-        } catch (err: any) {
-            const errorMessage = err.message || 'An error occurred';
+            const pending = mode === 'login'
+                ? await login(identifier, password)
+                : await register(username, email, password);
 
-            if (pendingVerification || errorMessage.includes('verify your email') || errorMessage.includes('verification code')) {
-                const verifyEmail = pendingVerification?.email || email;
-                setVerificationEmail(verifyEmail);
-                setShowVerificationDialog(true);
-                setIsOpen(false);
+            setIsOpen(false);
+            setPassword('');
+            if (pending) {
+                setVerification(pending);
+                setIsVerificationOpen(true);
             } else {
-                toast(errorMessage, { variant: 'destructive' });
+                toast('You are signed in', {variant: 'success', duration: 2500});
             }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
         } finally {
             setIsLoading(false);
         }
@@ -97,16 +76,16 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
 
     const toggleMode = () => {
         setMode(mode === 'login' ? 'register' : 'login');
+        setError(null);
     };
 
     const handleOAuthLogin = (provider: string) => {
-        const currentUrl = window.location.href;
-        const returnUrl = currentUrl.includes('/login') ? '/' : currentUrl;
+        const returnUrl = window.location.pathname + window.location.search;
         window.location.href = `/api/auth/oauth/${provider}?returnUrl=${encodeURIComponent(returnUrl)}`;
     };
 
     const renderOAuthButtons = () => {
-        if (loadingProviders || oauthProviders.length === 0) {
+        if (oauthProviders.length === 0) {
             return null;
         }
 
@@ -128,6 +107,7 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                             type="button"
                             variant="outline"
                             onClick={() => handleOAuthLogin(provider.provider)}
+                            aria-label={`Continue with ${provider.provider}`}
                             className="w-10 h-10 rounded-full p-0 border-border hover:bg-accent"
                         >
                             <div className="w-5 h-5 flex items-center justify-center">
@@ -148,9 +128,6 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
     return (
         <>
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogTrigger asChild>
-                    {children}
-                </DialogTrigger>
                 <DialogContent className="sm:max-w-[425px] bg-popover border-border">
                     <DialogHeader>
                         <DialogTitle className="text-popover-foreground">
@@ -165,7 +142,7 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                     </DialogHeader>
 
                     <form onSubmit={handleSubmit} className="space-y-4">
-                        {mode === 'register' && (
+                        <Collapse open={mode === 'register'}>
                             <div className="space-y-2">
                                 <Label htmlFor="username" className="text-foreground">Username</Label>
                                 <Input
@@ -179,10 +156,11 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                                     maxLength={30}
                                     pattern="[a-zA-Z0-9]+"
                                     title="Username can only contain letters and numbers"
+                                    autoComplete="username"
                                     className="bg-input border-border text-foreground placeholder:text-muted-foreground"
                                 />
                             </div>
-                        )}
+                        </Collapse>
 
                         <div className="space-y-2">
                             <Label htmlFor={mode === 'login' ? 'identifier' : 'email'} className="text-foreground">
@@ -190,6 +168,7 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                             </Label>
                             <Input
                                 id={mode === 'login' ? 'identifier' : 'email'}
+                                autoComplete={mode === 'login' ? 'username' : 'email'}
                                 type={mode === 'login' ? 'text' : 'email'}
                                 value={mode === 'login' ? identifier : email}
                                 onChange={(e) => mode === 'login' ? setIdentifier(e.target.value) : setEmail(e.target.value)}
@@ -204,6 +183,8 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                             <Input
                                 id="password"
                                 type="password"
+                                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                                minLength={mode === 'register' ? 6 : undefined}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 placeholder="Enter your password"
@@ -226,6 +207,12 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                             )}
                         </div>
 
+                        <Collapse open={!!error}>
+                            <p role="alert" className="whitespace-pre-line rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
+                                {error}
+                            </p>
+                        </Collapse>
+
                         <div className="flex flex-col space-y-3">
                             <Button
                                 type="submit"
@@ -233,12 +220,11 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                                 className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
                             >
                                 {isLoading ? (
-                                    <div
-                                        className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
+                                    <Loader2 className="animate-spin"/>
                                 ) : (
                                     <>
-                                        {mode === 'login' ? <LogIn className="h-4 w-4 mr-2"/> :
-                                            <UserPlus className="h-4 w-4 mr-2"/>}
+                                        {mode === 'login' ? <LogIn className="h-4 w-4"/> :
+                                            <UserPlus className="h-4 w-4"/>}
                                         {mode === 'login' ? 'Sign In' : 'Create Account'}
                                     </>
                                 )}
@@ -262,11 +248,13 @@ export const LoginDialog = ({children}: LoginDialogProps) => {
                 </DialogContent>
             </Dialog>
 
-            {showVerificationDialog && verificationEmail && (
+            {verification && (
                 <EmailVerificationDialog
-                    open={showVerificationDialog}
-                    onOpenChange={setShowVerificationDialog}
-                    email={verificationEmail}
+                    key={verification.email}
+                    open={isVerificationOpen}
+                    onOpenChange={setIsVerificationOpen}
+                    email={verification.email}
+                    emailSent={verification.emailSent}
                 />
             )}
 

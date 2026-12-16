@@ -1,117 +1,77 @@
-import {useState, useEffect} from 'react';
-import {Bug, Lightbulb, Upload, X, Calendar, Clock, Target, User as UserIcon, Hash, Lock, Unlock} from 'lucide-react';
+import {useEffect, useState} from 'react';
+import {Bug, Lightbulb, Loader2, Upload, X} from 'lucide-react';
 import {Button} from './ui/button';
-import {Card, CardContent} from './ui/card';
 import {Input} from './ui/input';
 import {Label} from './ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from './ui/select';
-import {Badge} from './ui/badge';
-import {DatePicker} from './ui/date-picker';
 import {TextEditorWithPreview} from './TextEditorWithPreview';
+import {Collapse} from './motion';
+import {Field, ManagerFields, toManagerPayload, toManagerValues} from './issue/IssueFields';
+import {formatFileSize, validateFiles} from './issue/fileUtils';
 import {useDialog} from '../contexts/DialogContext';
 import {useAuth} from '../contexts/AuthContext';
-import {projectsApi, authApi} from '../services/api';
-import type {Project, CreatePostData, User as UserType, Post} from '../types';
+import {useProjects} from '../contexts/ProjectsContext';
+import {projectsApi} from '../services/api';
+import {cn} from '../lib/utils';
+import type {Project, CreatePostData, User, Post} from '../types';
 
 interface CreateIssueProps {
     projects: Project[];
-    selectedProject: number | null;
+    selectedProject: number;
     parentIssue?: Post | null;
     onSubmit: (projectId: number, data: CreatePostData, files: File[]) => Promise<void>;
     onCancel: () => void;
 }
 
+const ISSUE_TYPES = [
+    {
+        value: 'Bug' as const,
+        icon: Bug,
+        text: "Something isn't working as expected, like a crash, an error or odd behavior.",
+        iconClass: 'bg-red-500/15 text-red-600 dark:text-red-400',
+        selectedClass: 'border-red-500/60 bg-red-500/10 ring-1 ring-red-500/60',
+    },
+    {
+        value: 'Feature' as const,
+        icon: Lightbulb,
+        text: 'An idea for something new, or a way to make existing things better.',
+        iconClass: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
+        selectedClass: 'border-blue-500/60 bg-blue-500/10 ring-1 ring-blue-500/60',
+    },
+];
+
 export const CreateIssue = ({projects, selectedProject, parentIssue, onSubmit, onCancel}: CreateIssueProps) => {
     const {alert} = useDialog();
     const {user} = useAuth();
-    const [projectId, setProjectId] = useState<string>(selectedProject?.toString() || '');
-    const [issueType, setIssueType] = useState<'Bug' | 'Feature' | ''>('');
+    const {memberProjectIds} = useProjects();
+    const [projectId, setProjectId] = useState(String(parentIssue?.project_id ?? selectedProject));
+    const [issueType, setIssueType] = useState<'Bug' | 'Feature' | null>(null);
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
-    const [priority, setPriority] = useState<'Low' | 'Medium' | 'High' | 'Critical'>('Medium');
-    const [isPrivate, setIsPrivate] = useState(false);
-    const [assigneeId, setAssigneeId] = useState<string>('unassigned');
-    const [storyPoints, setStoryPoints] = useState<string>('');
-    const [timeEstimate, setTimeEstimate] = useState<string>('');
-    const [dueDate, setDueDate] = useState<Date | undefined>();
-    const [labels, setLabels] = useState<string[]>([]);
-    const [newLabel, setNewLabel] = useState('');
+    const [managerValues, setManagerValues] = useState(() => toManagerValues({priority: parentIssue?.priority}));
     const [attachments, setAttachments] = useState<File[]>([]);
+    const [projectMembers, setProjectMembers] = useState<User[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDragOver, setIsDragOver] = useState(false);
-    const [projectMembers, setProjectMembers] = useState<UserType[]>([]);
-    const [userProjectMemberships, setUserProjectMemberships] = useState<number[]>([]);
+    const [showErrors, setShowErrors] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
-    const canEditManagerFields = user?.is_admin || (projectId && userProjectMemberships.includes(parseInt(projectId)));
-
-    useEffect(() => {
-        if (parentIssue) {
-            setProjectId(parentIssue.project_id.toString());
-            setTitle(`[SUB] ${parentIssue.title} - `);
-            setPriority(parentIssue.priority || 'Medium');
-        }
-    }, [parentIssue]);
+    const project = projects.find((p) => p.id === Number(projectId));
+    const canEditManagerFields = user?.is_admin || memberProjectIds.includes(Number(projectId));
 
     useEffect(() => {
-        if (projectId) {
-            loadProjectMembers();
-        }
-    }, [projectId]);
-
-    useEffect(() => {
-        const loadUserProjectMemberships = async () => {
-            if (user && !user.is_admin) {
-                try {
-                    const result = await authApi.getUserProjectMemberships();
-                    setUserProjectMemberships(result.projectIds);
-                } catch (error) {
-                    console.error('Failed to load user project memberships:', error);
-                }
-            }
-        };
-
-        loadUserProjectMemberships();
-    }, [user]);
-
-    const loadProjectMembers = async () => {
-        try {
-            const members = await projectsApi.getMembers(parseInt(projectId));
-            setProjectMembers(members);
-        } catch (error) {
+        if (!canEditManagerFields) return;
+        projectsApi.getMembers(Number(projectId)).then(setProjectMembers).catch((error) => {
             console.error('Failed to load project members:', error);
-        }
-    };
-
-    const formatFileSize = (bytes: number): string => {
-        if (bytes === 0) return '0 Bytes';
-        const k = 1024;
-        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-    };
-
-    const validateFiles = (files: File[]): { valid: File[], invalid: File[] } => {
-        const maxSize = 10 * 1024 * 1024; // 10MB
-        const allowedTypes = [
-            'image/jpeg', 'image/png', 'image/gif', 'image/webp',
-            'text/plain', 'application/pdf', 'application/zip',
-            'application/x-zip-compressed', 'application/msword',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        ];
-
-        const valid: File[] = [];
-        const invalid: File[] = [];
-
-        files.forEach(file => {
-            if (file.size <= maxSize && allowedTypes.includes(file.type)) {
-                valid.push(file);
-            } else {
-                invalid.push(file);
-            }
         });
+    }, [projectId, canEditManagerFields]);
 
-        return {valid, invalid};
+    const errors = {
+        type: !issueType && 'Choose a type',
+        title: !title.trim() && 'Give the issue a title',
+        description: !description.trim() && 'Describe what happened or what you would like to see',
     };
+    const errorFor = (field: keyof typeof errors) => (showErrors && errors[field]) || undefined;
 
     const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(event.target.files || []);
@@ -154,385 +114,122 @@ export const CreateIssue = ({projects, selectedProject, parentIssue, onSubmit, o
         setAttachments(prev => prev.filter((_, i) => i !== index));
     };
 
-    const addLabel = () => {
-        if (newLabel.trim() && !labels.includes(newLabel.trim())) {
-            setLabels([...labels, newLabel.trim()]);
-            setNewLabel('');
-        }
-    };
-
-    const removeLabel = (labelToRemove: string) => {
-        setLabels(labels.filter(label => label !== labelToRemove));
-    };
-
-    const handleSubmit = async () => {
-        if (!projectId || !issueType || !title.trim() || !description.trim()) {
+    const handleSubmit = async (event: React.FormEvent) => {
+        event.preventDefault();
+        if (!issueType || errors.title || errors.description) {
+            setShowErrors(true);
+            const firstInvalid = !issueType ? 'issue-type-Bug' : errors.title ? 'issue-title' : 'issue-description';
+            document.getElementById(firstInvalid)?.focus();
             return;
         }
 
         setIsSubmitting(true);
+        setSubmitError(null);
         try {
-            const postData: CreatePostData = {
-                title,
+            const managerData = canEditManagerFields
+                ? Object.fromEntries(Object.entries(toManagerPayload(managerValues)).filter(([, value]) => value !== null))
+                : {};
+            await onSubmit(Number(projectId), {
+                title: title.trim(),
                 description,
-                is_private: isPrivate,
                 issue_type: issueType,
-                priority,
-            };
-
-            if (parentIssue) {
-                postData.parent_issue_id = parentIssue.id;
-            }
-
-            if (canEditManagerFields) {
-                if (assigneeId && assigneeId !== "unassigned") postData.assignee_id = parseInt(assigneeId);
-                if (storyPoints) postData.story_points = parseInt(storyPoints);
-                if (timeEstimate) postData.time_estimate = parseInt(timeEstimate);
-                if (dueDate) postData.due_date = dueDate.toISOString().split('T')[0];
-                if (labels.length > 0) postData.labels = labels;
-            }
-
-            await onSubmit(parseInt(projectId), postData, attachments);
-
-            setProjectId(selectedProject?.toString() || '');
-            setIssueType('');
-            setTitle('');
-            setDescription('');
-            setPriority('Medium');
-            setIsPrivate(false);
-            setAssigneeId('unassigned');
-            setStoryPoints('');
-            setTimeEstimate('');
-            setDueDate(undefined);
-            setLabels([]);
-            setAttachments([]);
+                parent_issue_id: parentIssue?.id,
+                ...managerData,
+            }, attachments);
         } catch (error) {
-            console.error('Failed to create issue:', error);
-        } finally {
+            setSubmitError(error instanceof Error ? error.message : 'The issue could not be created');
             setIsSubmitting(false);
         }
     };
 
     return (
-        <main className="container py-8 px-4 max-w-2xl mx-auto">
-            <div className="mb-8">
-                <h1 className="text-3xl font-bold tracking-tight mb-2 text-foreground">
-                    {parentIssue ? 'Create Sub-Issue' : 'Create New Issue'}
+        <main className="mx-auto max-w-2xl">
+            <div className="mb-6">
+                <h1 className="text-2xl font-bold tracking-tight">
+                    {parentIssue ? 'New sub-issue' : 'New issue'}
                 </h1>
-                <p className="text-muted-foreground">
+                <p className="mt-1 text-sm text-muted-foreground">
                     {parentIssue
-                        ? `Create a sub-issue for: ${parentIssue.title}`
-                        : 'Report a bug or request a new feature'
-                    }
-                </p></div>
+                        ? <>Part of <span className="text-foreground">{parentIssue.title}</span> #{parentIssue.id}</>
+                        : 'Report a bug or request a new feature'}
+                </p>
+            </div>
 
-            {parentIssue && (
-                <div className="bg-accent/30 border border-accent/50 rounded-lg p-4 mb-6">
-                    <div className="flex items-center space-x-3">
-                        <div className="text-sm text-muted-foreground">Parent Issue:</div>
-                        <div className="flex-1">
-                            <div className="font-medium text-sm text-foreground">{parentIssue.title}</div>
-                            <div className="text-xs text-muted-foreground">#{parentIssue.id}</div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            <div className="space-y-6">
-                <div
-                    className={`grid gap-4 ${canEditManagerFields ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`}>
-                    <div className="space-y-2">
-                        <Label htmlFor="project-select" className="text-foreground font-medium">
-                            Select Project
-                        </Label>
-                        <Select value={projectId} onValueChange={setProjectId} disabled={!!parentIssue}>
-                            <SelectTrigger
-                                className="bg-secondary border-border text-foreground hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed">
-                                <SelectValue placeholder="Choose a project"/>
-                            </SelectTrigger>
-                            <SelectContent className="bg-popover border-border backdrop-blur-xl">
-                                {projects.map((project) => (
-                                    <SelectItem
-                                        key={project.id}
-                                        value={project.id.toString()}
-                                        className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                                    >
-                                        <div className="flex items-center space-x-2">
-                                            <span>{project.name}</span>
-                                        </div>
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="priority" className="text-foreground font-medium">
-                            Priority
-                        </Label>
-                        <Select value={priority} onValueChange={(value: any) => setPriority(value)}>
-                            <SelectTrigger className="bg-input border-border text-foreground">
-                                <SelectValue placeholder="Select priority"/>
-                            </SelectTrigger>
+            <form onSubmit={handleSubmit} noValidate className="space-y-6">
+                {projects.length > 1 && !parentIssue && (
+                    <Field label="Project" htmlFor="issue-project">
+                        <Select value={projectId} onValueChange={(value) => {
+                            setProjectId(value);
+                            setManagerValues((current) => ({...current, assigneeId: toManagerValues().assigneeId}));
+                        }}>
+                            <SelectTrigger id="issue-project" className="w-full"><SelectValue/></SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="Low">
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                                        Low
-                                    </div>
-                                </SelectItem>
-                                <SelectItem value="Medium">
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-                                        Medium
-                                    </div>
-                                </SelectItem>
-                                <SelectItem value="High">
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full bg-orange-500"></div>
-                                        High
-                                    </div>
-                                </SelectItem>
-                                <SelectItem value="Critical">
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-2 h-2 rounded-full bg-red-500"></div>
-                                        Critical
-                                    </div>
-                                </SelectItem>
+                                {projects.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
                             </SelectContent>
                         </Select>
-                    </div>
-
-                    {canEditManagerFields && (
-                        <div className="space-y-2">
-                            <Label className="text-foreground font-medium">Privacy</Label>
-                            <div className="flex items-center space-x-3">
-                                <Button
-                                    type="button"
-                                    variant={!isPrivate ? "default" : "outline"}
-                                    size="sm"
-                                    onClick={() => setIsPrivate(false)}
-                                    className="flex-1 h-10"
-                                >
-                                    <Unlock className="h-4 w-4 mr-2"/>
-                                    Public
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant={isPrivate ? "default" : "outline"}
-                                    size="sm"
-                                    onClick={() => setIsPrivate(true)}
-                                    className="flex-1 h-10"
-                                >
-                                    <Lock className="h-4 w-4 mr-2"/>
-                                    Private
-                                </Button>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                {isPrivate ? 'Only your team can see this issue' : 'Everyone can see this issue'}
-                            </p>
-                        </div>
-                    )}
-                </div>
-
-                <div className="space-y-3">
-                    <Label className="text-foreground font-medium">Issue Type</Label>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <Card
-                            className={`py-0 cursor-pointer transition-all bg-card border-border backdrop-blur-sm ${
-                                issueType === "Bug"
-                                    ? "ring-2 ring-red-500/60 bg-red-950/30 border-red-500/40"
-                                    : "hover:border-accent hover:bg-accent/50"
-                            }`}
-                            onClick={() => setIssueType("Bug")}>
-                            <CardContent className="p-4">
-                                <div className="flex items-start space-x-3">
-                                    <div className="p-2 bg-red-500/20 rounded-lg border border-red-500/30">
-                                        <Bug className="h-5 w-5 text-red-400"/>
-                                    </div>
-                                    <div className="flex-1">
-                                        <h3 className="font-semibold text-sm mb-1 text-card-foreground">Bug</h3>
-                                        <p className="text-xs text-muted-foreground leading-relaxed">
-                                            Something isn't working as expected. Report crashes, errors, or unexpected
-                                            behavior.
-                                        </p>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card
-                            className={`py-0 cursor-pointer transition-all bg-card border-border backdrop-blur-sm ${
-                                issueType === "Feature"
-                                    ? "ring-2 ring-primary/60 bg-orange-950/30 border-primary/40"
-                                    : "hover:border-accent hover:bg-accent/50"
-                            }`}
-                            onClick={() => setIssueType("Feature")}>
-                            <CardContent className="p-4">
-                                <div className="flex items-start space-x-3">
-                                    <div className="p-2 bg-primary/20 rounded-lg border border-primary/30">
-                                        <Lightbulb className="h-5 w-5 text-primary"/>
-                                    </div>
-                                    <div className="flex-1">
-                                        <h3 className="font-semibold text-sm mb-1 text-card-foreground">Feature</h3>
-                                        <p className="text-xs text-muted-foreground leading-relaxed">
-                                            Suggest new functionality or improvements to enhance the user experience.
-                                        </p>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
-                </div>
+                    </Field>
+                )}
 
                 <div className="space-y-2">
-                    <Label htmlFor="issue-title" className="text-foreground font-medium">
-                        Title
-                    </Label>
+                    <Label id="issue-type-label">Type</Label>
+                    <div role="group" aria-labelledby="issue-type-label" className="grid gap-3 sm:grid-cols-2">
+                        {ISSUE_TYPES.map(({value, icon: Icon, text, iconClass, selectedClass}) => (
+                            <button
+                                key={value}
+                                id={`issue-type-${value}`}
+                                type="button"
+                                aria-pressed={issueType === value}
+                                onClick={() => setIssueType(value)}
+                                className={cn(
+                                    'flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-left outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+                                    issueType === value ? selectedClass : 'border-border bg-card hover:border-foreground/20 hover:bg-accent/40',
+                                    errorFor('type') && 'border-destructive/60'
+                                )}
+                            >
+                                <span className={cn('rounded-lg p-2', iconClass)}><Icon className="size-5"/></span>
+                                <span>
+                                    <span className="block text-sm font-semibold">{value}</span>
+                                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{text}</span>
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                    {errorFor('type') && <p role="alert" className="text-xs text-destructive">{errorFor('type')}</p>}
+                </div>
+
+                <Field label="Title" htmlFor="issue-title" error={errorFor('title')}>
                     <Input
                         id="issue-title"
-                        placeholder="Brief description of the issue"
+                        placeholder="Player falls through the moving platform in level 3"
                         value={title}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)}
-                        className="bg-input border-border text-foreground placeholder:text-muted-foreground focus:border-primary/60 focus:ring-primary/20"
+                        maxLength={255}
+                        aria-invalid={!!errorFor('title')}
+                        onChange={(e) => setTitle(e.target.value)}
                     />
-                </div>
+                </Field>
 
-                <div className="space-y-2">
-                    <Label htmlFor="issue-description" className="text-foreground font-medium">
-                        Description
-                    </Label>
+                <Field label="Description" htmlFor="issue-description" error={errorFor('description')}>
                     <TextEditorWithPreview
                         id="issue-description"
                         value={description}
                         onChange={setDescription}
-                        placeholder="Provide detailed information about the issue.
-Markdown is supported."
+                        placeholder="What did you do, what happened, and what did you expect?"
                         rows={6}
                     />
-                </div>
-
-                {canEditManagerFields && projectMembers.length > 0 && (
-                    <div className="space-y-2">
-                        <Label htmlFor="assignee" className="text-foreground font-medium flex items-center gap-2">
-                            <UserIcon className="h-4 w-4"/>
-                            Assignee
-                        </Label>
-                        <Select value={assigneeId || "unassigned"} onValueChange={setAssigneeId}>
-                            <SelectTrigger className="bg-input border-border text-foreground">
-                                <SelectValue placeholder="Assign to..."/>
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {projectMembers.map((member) => (
-                                    <SelectItem key={member.id} value={member.id.toString()}>
-                                        {member.username}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                )}
+                </Field>
 
                 {canEditManagerFields && (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <div className="space-y-2">
-                            <Label htmlFor="story-points"
-                                   className="text-foreground font-medium flex items-center gap-2">
-                                <Target className="h-4 w-4"/>
-                                Story Points
-                            </Label>
-                            <Input
-                                id="story-points"
-                                type="number"
-                                min="1"
-                                max="100"
-                                placeholder="1-100"
-                                value={storyPoints}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setStoryPoints(e.target.value)}
-                                className="bg-input border-border text-foreground"
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="time-estimate"
-                                   className="text-foreground font-medium flex items-center gap-2">
-                                <Clock className="h-4 w-4"/>
-                                Time (hours)
-                            </Label>
-                            <Input
-                                id="time-estimate"
-                                type="number"
-                                min="0"
-                                max="999"
-                                placeholder="0-999"
-                                value={timeEstimate}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTimeEstimate(e.target.value)}
-                                className="bg-input border-border text-foreground"
-                            />
-                        </div>
-
-                        <div className="space-y-2 sm:col-span-2 lg:col-span-1 min-w-0">
-                            <Label htmlFor="due-date" className="text-foreground font-medium flex items-center gap-2">
-                                <Calendar className="h-4 w-4"/>
-                                Due Date
-                            </Label>
-                            <DatePicker
-                                id="due-date"
-                                date={dueDate}
-                                onDateChange={setDueDate}
-                                placeholder="Select due date"
-                                className="bg-input border-border text-foreground w-full max-w-full"
-                            />
-                        </div>
-                    </div>
-                )}
-
-                {canEditManagerFields && (
-                    <div className="space-y-3">
-                        <Label className="text-foreground font-medium flex items-center gap-2">
-                            <Hash className="h-4 w-4"/>
-                            Labels
-                        </Label>
-                        <div className="flex flex-wrap gap-2 mb-2">
-                            {labels.map((label) => (
-                                <Badge key={label} variant="secondary"
-                                       className="bg-secondary/60 text-secondary-foreground">
-                                    {label}
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => removeLabel(label)}
-                                        className="ml-1 h-4 w-4 p-0 hover:bg-destructive/20"
-                                    >
-                                        <X className="h-3 w-3"/>
-                                    </Button>
-                                </Badge>
-                            ))}
-                        </div>
-                        <div className="flex gap-2">
-                            <Input
-                                placeholder="Add label..."
-                                value={newLabel}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewLabel(e.target.value)}
-                                onKeyPress={(e) => e.key === 'Enter' && addLabel()}
-                                className="bg-input border-border text-foreground flex-1"
-                            />
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={addLabel}
-                                disabled={!newLabel.trim()}
-                                className="border-border text-foreground"
-                            >
-                                Add
-                            </Button>
-                        </div>
-                    </div>
+                    <ManagerFields
+                        idPrefix="issue"
+                        values={managerValues}
+                        onChange={(changes) => setManagerValues((current) => ({...current, ...changes}))}
+                        members={projectMembers}
+                        suggestedLabels={project?.suggested_labels}
+                    />
                 )}
 
                 <div className="space-y-3">
-                    <Label className="text-foreground font-medium">Attachments</Label>
+                    <Label htmlFor="file-upload">Attachments</Label>
                     <div
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
@@ -541,16 +238,16 @@ Markdown is supported."
                             isDragOver ? 'border-primary bg-primary/10' : 'border-border'
                         }`}
                     >
-                        <Upload className="h-8 w-8 text-zinc-500 mx-auto mb-2"/>
-                        <p className="text-sm text-zinc-400 mb-2">
+                        <Upload className="h-8 w-8 text-muted-foreground mx-auto mb-2"/>
+                        <p className="text-sm text-muted-foreground mb-2">
                             {isDragOver ? 'Drop files here' : 'Drag and drop files here, or click to browse'}
                         </p>
                         <Input type="file" multiple onChange={handleFileUpload} className="hidden" id="file-upload"/>
                         <Button
+                            type="button"
                             variant="outline"
                             size="sm"
                             onClick={() => document.getElementById("file-upload")?.click()}
-                            className="border-zinc-600/60 text-zinc-300 hover:bg-zinc-700/60 hover:border-zinc-500/60 bg-transparent"
                         >
                             Choose Files
                         </Button>
@@ -561,17 +258,19 @@ Markdown is supported."
                             {attachments.map((file, index) => (
                                 <div
                                     key={index}
-                                    className="flex items-center justify-between p-3 bg-zinc-800/60 rounded border border-zinc-700/60 backdrop-blur-sm"
+                                    className="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-border"
                                 >
                                     <div className="flex-1 min-w-0">
-                                        <span className="text-sm truncate text-zinc-200 block">{file.name}</span>
-                                        <span className="text-xs text-zinc-400">{formatFileSize(file.size)}</span>
+                                        <span className="text-sm truncate block">{file.name}</span>
+                                        <span className="text-xs text-muted-foreground">{formatFileSize(file.size)}</span>
                                     </div>
                                     <Button
+                                        type="button"
+                                        aria-label={`Remove ${file.name}`}
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => removeAttachment(index)}
-                                        className="text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/60 ml-2"
+                                        className="text-muted-foreground ml-2"
                                     >
                                         <X className="h-4 w-4"/>
                                     </Button>
@@ -581,22 +280,20 @@ Markdown is supported."
                     )}
                 </div>
 
-                <div className="flex justify-end space-x-3 pt-4">
-                    <Button
-                        variant="outline"
-                        onClick={onCancel}
-                        className="border-zinc-600/60 text-zinc-300 hover:bg-zinc-700/60 bg-transparent hover:border-zinc-500/60">
-                        Cancel
-                    </Button>
-                    <Button
-                        onClick={handleSubmit}
-                        disabled={!projectId || !issueType || !title.trim() || !description.trim() || isSubmitting}
-                        className="bg-primary hover:bg-primary/90 text-primary-foreground disabled:opacity-50"
-                    >
-                        {isSubmitting ? 'Creating...' : 'Create Issue'}
+                <Collapse open={!!submitError}>
+                    <p role="alert" className="whitespace-pre-line rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                        {submitError}
+                    </p>
+                </Collapse>
+
+                <div className="flex justify-end gap-3 pt-2">
+                    <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+                    <Button type="submit" disabled={isSubmitting}>
+                        {isSubmitting && <Loader2 className="animate-spin"/>}
+                        Create Issue
                     </Button>
                 </div>
-            </div>
+            </form>
         </main>
     );
-}
+};

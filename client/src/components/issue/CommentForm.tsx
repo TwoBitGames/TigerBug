@@ -40,7 +40,7 @@ export const CommentForm = ({
     };
 
     return (
-        <div className="space-y-4 p-7 bg-muted/40 rounded-xl border border-border">
+        <div className="space-y-3 p-4 bg-muted/30 rounded-xl border border-border">
             <div className="space-y-3">
                 <TextEditorWithPreview
                     value={newComment}
@@ -68,7 +68,7 @@ export const CommentForm = ({
                                 <div key={index} className="relative group">
                                     {file.type.startsWith('image/') ? (
                                         <div
-                                            className="relative aspect-square rounded-lg overflow-hidden bg-zinc-700/40 border border-zinc-600/30">
+                                            className="relative aspect-square rounded-lg overflow-hidden bg-muted border border-border">
                                             <img
                                                 src={URL.createObjectURL(file)}
                                                 alt={file.name}
@@ -91,17 +91,17 @@ export const CommentForm = ({
                                         </div>
                                     ) : (
                                         <div
-                                            className="flex items-center space-x-2 p-2 bg-zinc-700/40 rounded-lg border border-zinc-600/30 group-hover:border-zinc-500/50 transition-colors">
+                                            className="flex items-center space-x-2 p-2 bg-muted rounded-lg border border-border transition-colors">
                                             <div className="text-sm">{getFileIcon(file.name)}</div>
                                             <div className="flex-1 min-w-0">
-                                                <p className="text-xs text-zinc-300 truncate">{file.name}</p>
-                                                <p className="text-xs text-zinc-500">{formatFileSize(file.size)}</p>
+                                                <p className="text-xs text-foreground truncate">{file.name}</p>
+                                                <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
                                             </div>
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => removeAttachment(index)}
-                                                className="text-zinc-400 hover:text-red-400 h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                className="text-muted-foreground hover:text-red-400 h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
                                             >
                                                 <X className="h-3 w-3"/>
                                             </Button>
@@ -128,9 +128,9 @@ export const CommentForm = ({
                         variant="ghost"
                         size="sm"
                         onClick={() => document.getElementById("comment-file-upload")?.click()}
-                        className="text-zinc-400 hover:text-zinc-200 h-8 px-3"
+                        className="text-muted-foreground hover:text-foreground h-8 px-3"
                     >
-                        <Paperclip className="h-4 w-4 mr-1"/>
+                        <Paperclip className="h-4 w-4"/>
                         Attach
                     </Button>
                 </div>

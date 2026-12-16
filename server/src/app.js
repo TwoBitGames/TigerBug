@@ -1,9 +1,20 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: [path.join(__dirname, '../.env'), '.env'], quiet: true });
+
+if (!process.env.JWT_SECRET) {
+  console.error([
+    'JWT_SECRET is not set. TigerBug needs it to sign login tokens.',
+    'Copy server/.env.example to server/.env and set JWT_SECRET to a long random value, for example from:',
+    '  node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"',
+  ].join('\n'));
+  process.exit(1);
+}
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const compression = require('compression');
 const MigrationRunner = require("./utils/migrationRunner");
-const path = require('path');
 
 const sequelize = require('./config/database');
 const { initializeMailer } = require('./utils/email');
@@ -43,6 +54,8 @@ app.use(helmet({
   },
 }));
 
+app.use(compression());
+
 app.use(cors({
   origin: process.env.CLIENT_URL || 'http://localhost:5173',
   credentials: true,
@@ -53,14 +66,17 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 app.use(passport.initialize());
 
-app.use('/attachments', express.static(process.env.UPLOAD_PATH || path.join(__dirname, '../attachments')));
-
 app.use('/api/profile-pictures', express.static(path.join(process.env.UPLOAD_PATH || path.join(__dirname, '../attachments'), 'profiles')));
 
 app.use('/api/project-logos', express.static(path.join(process.env.UPLOAD_PATH || path.join(__dirname, '../attachments'), 'project-logos')));
 
 app.use('/api/branding', express.static(path.join(process.env.UPLOAD_PATH || path.join(__dirname, '../attachments'), 'branding')));
 
+app.use('/assets', express.static(path.join(__dirname, '../../client/dist/assets'), {
+  immutable: true,
+  maxAge: '1y',
+  fallthrough: false,
+}));
 app.use(express.static(path.join(__dirname, '../../client/dist')));
 
 app.use('/api/auth', authRoutes);

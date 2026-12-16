@@ -43,7 +43,7 @@ export const NotFoundPage = () => {
                             size="lg"
                             className="min-w-32"
                         >
-                            <Home className="w-4 h-4 mr-2"/>
+                            <Home className="w-4 h-4"/>
                             Go Home
                         </Button>
 
@@ -53,7 +53,7 @@ export const NotFoundPage = () => {
                             size="lg"
                             className="min-w-32"
                         >
-                            <ArrowLeft className="w-4 h-4 mr-2"/>
+                            <ArrowLeft className="w-4 h-4"/>
                             Go Back
                         </Button>
                     </div>

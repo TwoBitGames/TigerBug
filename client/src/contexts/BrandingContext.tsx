@@ -2,6 +2,7 @@ import {createContext, useContext, useState, useEffect} from 'react';
 import type {ReactNode} from 'react';
 import {publicApi} from '../services/api';
 import {updateFavicon} from '../lib/favicon';
+import {applyPrimaryColor} from '../lib/primary-color';
 import type {BrandingConfig} from '../types';
 
 interface BrandingContextType {
@@ -33,6 +34,7 @@ export const BrandingProvider = ({children}: BrandingProviderProps) => {
             setLoading(true);
             const config = await publicApi.getBrandingConfig();
             setBrandingConfig(config);
+            applyPrimaryColor(config.primary_color);
         } catch (error) {
             console.error('Failed to load branding config:', error);
             setBrandingConfig({
@@ -42,6 +44,7 @@ export const BrandingProvider = ({children}: BrandingProviderProps) => {
                 banner_url: null,
                 social_links: null,
                 client_url: null,
+                primary_color: null,
             });
         } finally {
             setLoading(false);

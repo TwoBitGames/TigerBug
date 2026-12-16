@@ -3,6 +3,7 @@ import type {
     User,
     Project,
     Post,
+    Attachment,
     Comment,
     Activity,
     LoginCredentials,
@@ -32,7 +33,7 @@ export const authApi = {
         post<{ token: string; user: User }>('/auth/login', credentials),
 
     register: (data: RegisterData) =>
-        post<{ token: string; user: User; requiresVerification?: boolean }>('/auth/register', data),
+        post<{ token: string; user: User; requiresVerification?: boolean; emailSent?: boolean }>('/auth/register', data),
 
     verifyEmail: (data: VerifyEmailData) =>
         post<{ token: string; user: User }>('/auth/verify-email', data),
@@ -63,9 +64,6 @@ export const authApi = {
 
     setupFirstAdmin: (data: RegisterData) =>
         post<{ token: string; user: User }>('/auth/setup-first-admin', data),
-
-    getProjectAssignmentStatus: () =>
-        get<{ hasProjectAssignments: boolean }>('/auth/project-assignment-status'),
 
     getUserProjectMemberships: () =>
         get<{ projectIds: number[] }>('/auth/project-memberships'),
@@ -220,6 +218,9 @@ export const postsApi = {
         }>(`/projects/${projectId}/posts/kanban${queryString ? `?${queryString}` : ''}`);
     },
 
+    getAssignees: (projectId: number) =>
+        get<{ assignees: User[] }>(`/projects/${projectId}/posts/assignees`).then(response => response.assignees),
+
     getById: (projectId: number, postId: number) =>
         get<{ post: Post }>(`/projects/${projectId}/posts/${postId}`).then(response => response.post),
 
@@ -240,7 +241,7 @@ export const commentsApi = {
     getAll: (projectId: number, postId: number) =>
         get<{
             comments: Comment[]
-        }>(`/projects/${projectId}/posts/${postId}/comments`).then(response => response.comments),
+        }>(`/projects/${projectId}/posts/${postId}/comments?limit=1000`).then(response => response.comments),
 
     create: (projectId: number, postId: number, data: CreateCommentData) =>
         post<{
@@ -263,9 +264,11 @@ export const attachmentsApi = {
     delete: (id: number) =>
         del(`/attachments/${id}`),
 
-    download: (id: number) => {
-        const url = `/api/attachments/${id}`;
-        window.open(url, '_blank');
+    getPreview: (id: number) =>
+        get<{ content: string; filename: string; size: number }>(`/attachments/${id}/preview`),
+
+    download: (attachment: Attachment) => {
+        window.open(attachment.url, '_blank', 'noopener');
     },
 };
 
@@ -414,6 +417,7 @@ export const crashReportsApi = {
         const queryString = query.toString();
         return get<{
             crash_reports: CrashReport[];
+            status_counts: Partial<Record<CrashReport['status'], number>>;
             pagination: {
                 total: number;
                 page: number;

@@ -33,7 +33,7 @@ Then open http://localhost:9840 and you're good to go!
 When you first visit TigerBug, there won't be any users yet. No worries - it'll walk you through creating the first admin account. That person becomes the system administrator and can set everything else up.
 
 Once you've got your admin account, you can:
-1. Set up branding (logo, name) to make it yours
+1. Set up branding (logo, name, primary color) to make it yours
 2. Create your first project
 3. Add team members (either manually or through OAuth if you set that up)
 4. Optionally configure email so people get notifications
@@ -43,6 +43,8 @@ Once you've got your admin account, you can:
 2. Head to the Admin Dashboard (look for "Admin" in the navigation)
 3. Create a project - just needs a name, but you can add a description and logo too
 4. Add team members and set their roles (Reporter, Manager, or Administrator)
+
+You can also give a project **suggested labels** (Admin → Projects → Edit Project). They show up as one-click suggestions whenever a team member creates or edits an issue.
 
 ## Working with issues
 Once you're in a project, you can:
@@ -60,3 +62,5 @@ There's a personal dashboard that shows all your assigned issues organized by du
 
 ## File storage
 All the stuff people upload (screenshots, logs, profile pictures, logos) gets stored in `/app/server/data/attachments` by default. In production, make sure this is on a persistent volume so you don't lose files when you update.
+
+Files are as visible as the issue they belong to. The links in the app to files of private issues carry a signature and stop working after one to two days, so don't use them as permanent links.

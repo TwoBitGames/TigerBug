@@ -1,4 +1,5 @@
 const { createActivity } = require('../controllers/activityController');
+const { User } = require('../models/associations');
 
 const trackPostChanges = async (originalPost, updatedData, userId) => {
     try {
@@ -25,7 +26,8 @@ const trackPostChanges = async (originalPost, updatedData, userId) => {
             let newAssigneeName = null;
             
             if (updatedData.assignee_id) {
-                newAssigneeName = updatedData.assignee_id;
+                const newAssignee = await User.findByPk(updatedData.assignee_id, { attributes: ['username'] });
+                newAssigneeName = newAssignee ? newAssignee.username : null;
             }
 
             activitiesToCreate.push({

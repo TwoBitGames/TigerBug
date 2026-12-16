@@ -1,65 +1,49 @@
-import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
-import { setAuthToken } from '../lib/request';
+import {useEffect, useRef} from 'react';
+import {useNavigate, useSearchParams} from 'react-router-dom';
+import {useAuth} from '../contexts/AuthContext';
+import {PageLoader} from '../components/ui/states';
+
+const toLocalPath = (returnUrl: string | null): string => {
+    try {
+        const url = new URL(returnUrl || '/', window.location.origin);
+        return url.origin === window.location.origin ? url.pathname + url.search + url.hash : '/';
+    } catch {
+        return '/';
+    }
+};
 
 export const OAuthCallbackPage = () => {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const { setUser } = useAuth();
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const {startSession} = useAuth();
+    const handled = useRef(false);
 
-  useEffect(() => {
-    const handleOAuthCallback = () => {
-      const token = searchParams.get('token');
-      const userId = searchParams.get('user_id');
-      const username = searchParams.get('username');
-      const email = searchParams.get('email');
-      const isAdmin = searchParams.get('is_admin') === 'true';
-      const isVerified = searchParams.get('is_verified') === 'true';
-      const profilePicture = searchParams.get('profile_picture');
-      const oauthProvider = searchParams.get('oauth_provider');
-      const returnUrl = searchParams.get('returnUrl') || '/';
-      const error = searchParams.get('error');
+    useEffect(() => {
+        if (handled.current) return;
+        handled.current = true;
 
-      if (error) {
-        console.error('OAuth error:', error);
-        navigate('/login?error=' + encodeURIComponent(error));
-        return;
-      }
+        const token = searchParams.get('token');
+        const userId = searchParams.get('user_id');
+        const username = searchParams.get('username');
+        const email = searchParams.get('email');
+        const error = searchParams.get('error');
 
-      if (token && userId && username && email) {
-        localStorage.setItem('auth_token', token);
-        setAuthToken(token);
+        if (error || !token || !userId || !username || !email) {
+            navigate(`/login?error=${encodeURIComponent(error || 'oauth_callback_failed')}`, {replace: true});
+            return;
+        }
 
-        const userData = {
-          id: parseInt(userId),
-          username,
-          email,
-          is_admin: isAdmin,
-          is_verified: isVerified,
-          profile_picture: profilePicture || null,
-          oauth_provider: oauthProvider || undefined,
-          created_at: new Date().toISOString()
-        };
-        
-        setUser(userData);
+        startSession(token, {
+            id: parseInt(userId),
+            username,
+            email,
+            is_admin: searchParams.get('is_admin') === 'true',
+            is_verified: searchParams.get('is_verified') === 'true',
+            profile_picture: searchParams.get('profile_picture') || null,
+            oauth_provider: searchParams.get('oauth_provider') || undefined,
+        });
+        navigate(toLocalPath(searchParams.get('returnUrl')), {replace: true});
+    }, [searchParams, navigate, startSession]);
 
-        navigate(returnUrl);
-      } else {
-        console.error('Missing OAuth callback data');
-        navigate('/login?error=oauth_callback_failed');
-      }
-    };
-
-    handleOAuthCallback();
-  }, [searchParams, navigate, setUser]);
-
-  return (
-    <div className="flex items-center justify-center min-h-screen">
-      <div className="text-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-        <p className="text-muted-foreground">Completing sign in...</p>
-      </div>
-    </div>
-  );
+    return <PageLoader label="Completing sign in"/>;
 };

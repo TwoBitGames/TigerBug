@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { RefreshCw, Bug, Trash2 } from 'lucide-react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 import type { Project } from '@/types';
 
 interface CrashReportsHeaderProps {
@@ -13,31 +13,27 @@ export const CrashReportsHeader = ({ onRefresh, onClearAll, crashReportsCount, p
   return (
     <div className="space-y-2">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div className="flex items-center space-x-3">
-          <div className="p-2 bg-destructive/10 rounded-lg">
-            <Bug className="h-6 w-6 text-destructive" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Crash Reports</h1>
-            <p className="text-muted-foreground text-lg">
-              Monitor and manage application crashes across your projects.
-            </p>
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Crash reports</h1>
+          <p className="text-sm text-muted-foreground">
+            {project?.name ? `Crashes sent by ${project.name}` : 'Crashes sent by your game'}
+          </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <Button 
             variant="outline" 
             onClick={onRefresh}
           >
-            <RefreshCw className="h-4 w-4 mr-2" />
+            <RefreshCw className="h-4 w-4" />
             Refresh
           </Button>
           {crashReportsCount > 0 && project?.crash_reports_enabled && (
             <Button 
-              variant="destructive" 
+              variant="outline"
               onClick={onClearAll}
+              className="text-destructive hover:text-destructive"
             >
-              <Trash2 className="h-4 w-4 mr-2" />
+              <Trash2 className="h-4 w-4" />
               Clear All ({crashReportsCount})
             </Button>
           )}

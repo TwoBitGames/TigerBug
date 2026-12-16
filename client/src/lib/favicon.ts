@@ -1,7 +1,3 @@
-/**
- * Updates the browser's favicon dynamically
- * @param logoUrl - URL of the new favicon image, or null to use default
- */
 export const updateFavicon = (logoUrl: string | null) => {
   const existingFavicons = document.querySelectorAll('link[rel*="icon"]');
 

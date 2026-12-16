@@ -12,7 +12,7 @@ import {authApi} from '../services/api';
 export const ResetPasswordPage = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const {setAuthToken, setUser} = useAuth();
+    const {startSession} = useAuth();
     const {toast} = useDialog();
 
     const [token, setToken] = useState('');
@@ -48,8 +48,7 @@ export const ResetPasswordPage = () => {
         try {
             const response = await authApi.resetPassword({token, password});
 
-            setAuthToken(response.token);
-            setUser(response.user);
+            startSession(response.token, response.user);
             
             setIsSuccess(true);
             toast('Password reset successful! You are now logged in.', {
@@ -160,7 +159,7 @@ export const ResetPasswordPage = () => {
                                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
                                 ) : (
                                     <>
-                                        <KeyRound className="h-4 w-4 mr-2"/>
+                                        <KeyRound className="h-4 w-4"/>
                                         Reset Password
                                     </>
                                 )}
@@ -172,7 +171,7 @@ export const ResetPasswordPage = () => {
                                 onClick={handleBackToHome}
                                 className="text-muted-foreground hover:text-foreground hover:bg-accent"
                             >
-                                <ArrowLeft className="h-4 w-4 mr-2"/>
+                                <ArrowLeft className="h-4 w-4"/>
                                 Back to Home
                             </Button>
                         </div>

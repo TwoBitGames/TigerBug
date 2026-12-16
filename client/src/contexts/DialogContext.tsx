@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react'
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import {
   AlertDialog,
@@ -92,7 +92,7 @@ export const DialogProvider: React.FC<DialogProviderProps> = ({ children }) => {
         title,
         message,
         onClose: () => {
-          setAlertDialog(null)
+          setAlertDialog(prev => prev && {...prev, open: false})
           resolve()
         }
       })
@@ -106,7 +106,7 @@ export const DialogProvider: React.FC<DialogProviderProps> = ({ children }) => {
         title,
         message,
         onConfirm: (result: boolean) => {
-          setConfirmDialog(null)
+          setConfirmDialog(prev => prev && {...prev, open: false})
           resolve(result)
         }
       })
@@ -122,8 +122,7 @@ export const DialogProvider: React.FC<DialogProviderProps> = ({ children }) => {
         message,
         defaultValue,
         onSubmit: (result: string | null) => {
-          setPromptDialog(null)
-          setPromptValue('')
+          setPromptDialog(prev => prev && {...prev, open: false})
           resolve(result)
         }
       })
@@ -147,23 +146,20 @@ export const DialogProvider: React.FC<DialogProviderProps> = ({ children }) => {
       duration: options?.duration || 5000
     }
 
-    setToasts(prev => [...prev, newToast])
-
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== id))
-    }, newToast.duration)
+    setToasts(prev => [...prev.slice(-2), newToast])
   }, [])
 
   const removeToast = useCallback((id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id))
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 300)
   }, [])
 
+  const value = useMemo(() => ({ alert, confirm, prompt, toast }), [alert, confirm, prompt, toast])
+
   return (
-    <DialogContext.Provider value={{ alert, confirm, prompt, toast }}>
+    <DialogContext.Provider value={value}>
       <ToastProvider>
         {children}
         
-        {/* Alert Dialog */}
         <AlertDialog open={!!alertDialog?.open} onOpenChange={() => alertDialog?.onClose()}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -243,7 +239,7 @@ export const DialogProvider: React.FC<DialogProviderProps> = ({ children }) => {
         </Dialog>
 
         {toasts.map((toast) => (
-          <Toast key={toast.id} variant={toast.variant} onOpenChange={() => removeToast(toast.id)}>
+          <Toast key={toast.id} variant={toast.variant} duration={toast.duration} onOpenChange={(open) => !open && removeToast(toast.id)}>
             <div className="grid gap-1">
               {toast.title && <ToastTitle>{toast.title}</ToastTitle>}
               <ToastDescription>

@@ -28,7 +28,7 @@ export const TextEditorWithPreview = ({
 
     return (
         <div className={cn(
-            "relative border border-border rounded-lg overflow-hidden bg-background transition-all focus-within:ring-2 focus-within:ring-primary focus-within:border-primary",
+            "relative border border-border rounded-lg overflow-hidden bg-background transition-[border-color,box-shadow] focus-within:ring-[3px] focus-within:ring-ring/50 focus-within:border-ring",
             className
         )}>
             <div className="relative">
@@ -61,11 +61,10 @@ export const TextEditorWithPreview = ({
                 )}
             </div>
 
-            {(activeTab === 'edit' && value.length > 0) || activeTab === 'preview' ? (
+            {(
                 <div className="px-3 py-1.5 border-t border-border bg-muted/20 flex justify-between items-center">
                     <div className="text-xs text-muted-foreground">
-                        {activeTab === 'edit' && `${value.length} characters • Supports markdown formatting`}
-                        {activeTab === 'preview' && 'Preview mode'}
+                        Markdown supported
                     </div>
                     <div
                         className="flex bg-background/90 backdrop-blur-sm rounded border border-border shadow-sm overflow-hidden">
@@ -82,7 +81,7 @@ export const TextEditorWithPreview = ({
                             )}
                             disabled={disabled}
                         >
-                            <Edit3 className="h-3 w-3 mr-1"/>
+                            <Edit3 className="h-3 w-3"/>
                             Edit
                         </Button>
                         <Button
@@ -98,12 +97,12 @@ export const TextEditorWithPreview = ({
                             )}
                             disabled={disabled}
                         >
-                            <Eye className="h-3 w-3 mr-1"/>
+                            <Eye className="h-3 w-3"/>
                             Preview
                         </Button>
                     </div>
                 </div>
-            ) : null}
+            )}
         </div>
     );
 };

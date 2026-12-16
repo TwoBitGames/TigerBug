@@ -1,5 +1,28 @@
 const {Activity, Post, User} = require('../models/associations');
-const {checkProjectPermission} = require('../utils/permissions');
+const {checkProjectPermission, canViewPrivatePost} = require('../utils/permissions');
+
+const parseValue = (value) => {
+    try {
+        return JSON.parse(value);
+    } catch {
+        return null;
+    }
+};
+
+const repairAssigneeNames = async (activities) => {
+    const broken = activities.filter(activity => activity.activity_type === 'assignee_changed'
+        && typeof parseValue(activity.new_value)?.username === 'number');
+    if (broken.length === 0) return;
+
+    const ids = broken.map(activity => parseValue(activity.new_value).username);
+    const users = await User.findAll({where: {id: ids}, attributes: ['id', 'username']});
+    const names = new Map(users.map(user => [user.id, user.username]));
+
+    for (const activity of broken) {
+        const value = parseValue(activity.new_value);
+        activity.new_value = JSON.stringify({...value, username: names.get(value.username) || 'Deleted user'});
+    }
+};
 
 const getPostActivities = async (req, res) => {
     try {
@@ -14,7 +37,7 @@ const getPostActivities = async (req, res) => {
         }
 
         const permission = await checkProjectPermission(req.user?.id, projectId);
-        if (!permission.hasAccess && post.is_private) {
+        if (!canViewPrivatePost(req.user, post, permission.hasAccess, req.user?.is_admin)) {
             return res.status(403).json({error: 'Access denied'});
         }
 
@@ -29,6 +52,8 @@ const getPostActivities = async (req, res) => {
             ],
             order: [['created_at', 'DESC']]
         });
+
+        await repairAssigneeNames(activities);
 
         res.json(activities);
     } catch (error) {

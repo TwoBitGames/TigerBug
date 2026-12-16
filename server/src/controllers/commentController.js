@@ -3,6 +3,7 @@ const {Op} = require('sequelize');
 const {Comment, Post, User, Project, Attachment, ProjectMembership} = require('../models/associations');
 const {sendCommentNotification} = require('../utils/email');
 const {deleteAttachmentsByEntity} = require('../utils/attachmentCleanup');
+const {toPublicAttachment} = require('../utils/attachmentAccess');
 const {
     checkProjectPermission,
     canViewPrivatePost,
@@ -153,41 +154,35 @@ const getComments = async (req, res) => {
         const {count, rows: comments} = await Comment.findAndCountAll({
             where: {post_id: postId},
             include: [
-                {model: User, as: 'author', attributes: ['id', 'username', 'email', 'is_admin', 'profile_picture']},
+                {model: User, as: 'author', attributes: ['id', 'username', 'is_admin', 'profile_picture']},
             ],
             order: [['created_at', 'ASC']],
             limit: parseInt(limit),
             offset,
         });
 
-        const commentsWithAttachments = await Promise.all(
-            comments.map(async (comment) => {
-                const attachments = await Attachment.findAll({
-                    where: {
-                        related_type: 'comment',
-                        related_id: comment.id,
-                    },
-                    order: [['uploaded_at', 'ASC']],
-                });
+        const [attachments, memberships] = await Promise.all([
+            Attachment.findAll({
+                where: {related_type: 'comment', related_id: comments.map(comment => comment.id)},
+                order: [['uploaded_at', 'ASC']],
+            }),
+            ProjectMembership.findAll({
+                where: {project_id: projectId, user_id: [...new Set(comments.map(comment => comment.author_id))]},
+                attributes: ['user_id'],
+            }),
+        ]);
+        const memberIds = new Set(memberships.map(membership => membership.user_id));
 
-                let authorIsProjectMember = false;
-                if (comment.author) {
-                    const authorPermission = await checkProjectPermission(comment.author.id, projectId);
-                    authorIsProjectMember = authorPermission.hasAccess;
-                }
-
-                return {
-                    ...comment.toJSON(),
-                    attachments,
-                    author: {
-                        ...comment.author.toJSON(),
-                        is_project_member: authorIsProjectMember,
-                    },
-                    can_edit: req.user ? canEditComment(req.user, comment, isProjectMember, req.user.is_admin) : false,
-                    can_delete: req.user ? canDeleteComment(req.user, comment, isProjectMember, req.user.is_admin) : false,
-                };
-            })
-        );
+        const commentsWithAttachments = comments.map(comment => ({
+            ...comment.toJSON(),
+            attachments: attachments.filter(attachment => attachment.related_id === comment.id).map(toPublicAttachment),
+            author: comment.author && {
+                ...comment.author.toJSON(),
+                is_project_member: memberIds.has(comment.author_id),
+            },
+            can_edit: req.user ? canEditComment(req.user, comment, isProjectMember, req.user.is_admin) : false,
+            can_delete: req.user ? canDeleteComment(req.user, comment, isProjectMember, req.user.is_admin) : false,
+        }));
 
         res.json({
             comments: commentsWithAttachments,

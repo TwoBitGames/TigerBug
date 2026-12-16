@@ -1,26 +1,30 @@
-import {createContext, useContext, useState, useEffect, useRef} from 'react';
+import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import type {User} from '../types';
 import {authApi} from '../services/api';
 import {setAuthToken, removeAuthToken, RequestError} from '../lib/request';
 
+export interface PendingVerification {
+    email: string;
+    emailSent?: boolean;
+}
+
 interface AuthContextType {
     user: User | null;
     isLoading: boolean;
+    isAuthenticated: boolean;
     needsOnboarding: boolean;
-    pendingVerification: { email: string } | null;
-    checkOnboardingStatus: () => Promise<void>;
-    login: (identifier: string, password: string) => Promise<void>;
-    register: (username: string, email: string, password: string) => Promise<void>;
+    sessionId: number;
+    isLoginOpen: boolean;
+    setLoginOpen: (open: boolean) => void;
+    login: (identifier: string, password: string) => Promise<PendingVerification | null>;
+    register: (username: string, email: string, password: string) => Promise<PendingVerification | null>;
     setupFirstAdmin: (email: string, password: string) => Promise<void>;
     updateProfile: (username: string) => Promise<void>;
     uploadProfilePicture: (file: File) => Promise<void>;
     deleteProfilePicture: () => Promise<void>;
+    startSession: (token: string, user: User) => void;
     logout: () => void;
-    isAuthenticated: boolean;
-    clearPendingVerification: () => void;
-    setUser: (user: User | null) => void;
-    setAuthToken: (token: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -31,164 +35,104 @@ export const useAuth = () => {
         throw new Error('useAuth must be used within an AuthProvider');
     }
     return context;
-}
+};
 
-interface AuthProviderProps {
-    children: ReactNode;
-}
-
-export const AuthProvider = ({children}: AuthProviderProps) => {
+export const AuthProvider = ({children}: {children: ReactNode}) => {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [needsOnboarding, setNeedsOnboarding] = useState(false);
-    const [pendingVerification, setPendingVerification] = useState<{ email: string } | null>(null);
-    const authCheckRef = useRef<Promise<void> | null>(null);
+    const [sessionId, setSessionId] = useState(0);
+    const [isLoginOpen, setLoginOpen] = useState(false);
+    const hasCheckedAuth = useRef(false);
 
-    const checkOnboardingStatus = async () => {
-        try {
-            const response = await authApi.checkOnboardingStatus();
-            setNeedsOnboarding(response.needsOnboarding);
-        } catch (error) {
-            console.error('Failed to check onboarding status:', error);
-        }
-    };
-
-    useEffect(() => {
-        const checkAuth = async () => {
-            await checkOnboardingStatus();
-            
-            const token = localStorage.getItem('auth_token');
-            if (token) {
-                try {
-                    setAuthToken(token);
-                    const userData = await authApi.getProfile();
-                    setUser(userData);
-                } catch (error) {
-                    console.error('Auth check failed:', error);
-
-                    if (error instanceof RequestError && (error.status === 401 || error.status === 403)) {
-                        console.log('Token is invalid, removing...');
-                        removeAuthToken();
-                        setUser(null);
-                    } else {
-                        console.log('Network or server error, keeping token for retry...');
-                    }
-                }
-            }
-            setIsLoading(false);
-        };
-
-        if (!authCheckRef.current) {
-            authCheckRef.current = checkAuth().finally(() => {
-                authCheckRef.current = null;
-            });
-        }
+    const startSession = useCallback((token: string, newUser: User) => {
+        setAuthToken(token);
+        setUser(newUser);
+        setSessionId((id) => id + 1);
     }, []);
 
-    const login = async (identifier: string, password: string) => {
-        try {
-            const response = await authApi.login({identifier, password});
-            setAuthToken(response.token);
-            setUser(response.user);
-            setPendingVerification(null);
-        } catch (error: any) {
-            if (error instanceof RequestError && error.response) {
-                const errorResponse = error.response;
-                if (errorResponse.requiresVerification && errorResponse.user) {
-                    setPendingVerification({ email: errorResponse.user.email });
-                    throw new Error('Please verify your email address to continue.');
-                }
-            }
-            throw error;
-        }
-    };
-
-    const register = async (username: string, email: string, password: string) => {
-        try {
-            const response = await authApi.register({username, email, password});
-            if (response.requiresVerification) {
-                setPendingVerification({ email });
-                throw new Error('Registration successful! Please check your email for verification code.');
-            } else {
-                setAuthToken(response.token);
-                setUser(response.user);
-                setPendingVerification(null);
-            }
-        } catch (error) {
-            throw error;
-        }
-    };
-
-    const setupFirstAdmin = async (email: string, password: string) => {
-        try {
-            const response = await authApi.setupFirstAdmin({username: 'admin', email, password});
-            setAuthToken(response.token);
-            setUser(response.user);
-            setNeedsOnboarding(false);
-        } catch (error) {
-            throw error;
-        }
-    };
-
-    const updateProfile = async (username: string) => {
-        try {
-            const updatedUser = await authApi.updateProfile({username});
-            setUser(updatedUser);
-        } catch (error) {
-            throw error;
-        }
-    };
-
-    const uploadProfilePicture = async (file: File) => {
-        try {
-            const updatedUser = await authApi.uploadProfilePicture(file);
-            setUser(updatedUser);
-        } catch (error) {
-            throw error;
-        }
-    };
-
-    const deleteProfilePicture = async () => {
-        try {
-            const updatedUser = await authApi.deleteProfilePicture();
-            setUser(updatedUser);
-        } catch (error) {
-            throw error;
-        }
-    };
-
-    const logout = () => {
+    const logout = useCallback(() => {
         removeAuthToken();
         setUser(null);
-        setPendingVerification(null);
-    };
+        setSessionId((id) => id + 1);
+    }, []);
 
-    const clearPendingVerification = () => {
-        setPendingVerification(null);
-    };
+    useEffect(() => {
+        if (hasCheckedAuth.current) return;
+        hasCheckedAuth.current = true;
 
-    const setAuthTokenAndStore = (token: string) => {
-        setAuthToken(token);
-    };
+        const restoreSession = async () => {
+            if (!localStorage.getItem('auth_token')) return;
+            try {
+                setUser(await authApi.getProfile());
+            } catch (error) {
+                if (error instanceof RequestError && (error.status === 401 || error.status === 403)) {
+                    logout();
+                }
+            }
+        };
 
-    const value: AuthContextType = {
+        const checkOnboarding = async () => {
+            try {
+                setNeedsOnboarding((await authApi.checkOnboardingStatus()).needsOnboarding);
+            } catch (error) {
+                console.error('Failed to check onboarding status:', error);
+            }
+        };
+
+        Promise.all([restoreSession(), checkOnboarding()]).finally(() => setIsLoading(false));
+    }, [logout]);
+
+    const login = useCallback(async (identifier: string, password: string) => {
+        try {
+            const response = await authApi.login({identifier, password});
+            startSession(response.token, response.user);
+            return null;
+        } catch (error) {
+            if (error instanceof RequestError && error.response?.requiresVerification) {
+                return {email: error.response.user.email};
+            }
+            throw error;
+        }
+    }, [startSession]);
+
+    const register = useCallback(async (username: string, email: string, password: string) => {
+        const response = await authApi.register({username, email, password});
+        if (response.requiresVerification) {
+            return {email: response.user.email, emailSent: response.emailSent};
+        }
+        startSession(response.token, response.user);
+        return null;
+    }, [startSession]);
+
+    const setupFirstAdmin = useCallback(async (email: string, password: string) => {
+        const response = await authApi.setupFirstAdmin({username: 'admin', email, password});
+        setNeedsOnboarding(false);
+        startSession(response.token, response.user);
+    }, [startSession]);
+
+    const updateProfile = useCallback(async (username: string) => setUser(await authApi.updateProfile({username})), []);
+    const uploadProfilePicture = useCallback(async (file: File) => setUser(await authApi.uploadProfilePicture(file)), []);
+    const deleteProfilePicture = useCallback(async () => setUser(await authApi.deleteProfilePicture()), []);
+
+    const value = useMemo<AuthContextType>(() => ({
         user,
         isLoading,
+        isAuthenticated: !!user,
         needsOnboarding,
-        pendingVerification,
-        checkOnboardingStatus,
+        sessionId,
+        isLoginOpen,
+        setLoginOpen,
         login,
         register,
         setupFirstAdmin,
         updateProfile,
         uploadProfilePicture,
         deleteProfilePicture,
+        startSession,
         logout,
-        isAuthenticated: !!user,
-        clearPendingVerification,
-        setUser,
-        setAuthToken: setAuthTokenAndStore,
-    };
+    }), [user, isLoading, needsOnboarding, sessionId, isLoginOpen, login, register, setupFirstAdmin, updateProfile,
+        uploadProfilePicture, deleteProfilePicture, startSession, logout]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
+};

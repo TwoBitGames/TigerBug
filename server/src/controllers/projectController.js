@@ -3,10 +3,19 @@ const { Project, User, ProjectMembership } = require('../models/associations');
 const path = require('path');
 const fs = require('fs');
 
+const PUBLIC_ATTRIBUTES = [
+    'id', 'name', 'description', 'logo_url', 'disable_issue_creation', 'suggested_labels',
+    'crash_reports_enabled', 'crash_reports_template', 'crash_reports_min_version', 'created_at',
+];
+
+const normalizeLabels = (labels) => [...new Set(labels.map(label => label.trim()).filter(Boolean))];
+
 const validateProject = [
     body('name').trim().isLength({min: 1}).withMessage('Project name is required'),
     body('description').optional().trim(),
     body('disable_issue_creation').optional().isBoolean(),
+    body('suggested_labels').optional().isArray({max: 50}).withMessage('At most 50 suggested labels are allowed'),
+    body('suggested_labels.*').isString().isLength({max: 50}).withMessage('Labels can have at most 50 characters'),
 ];
 
 const validateCrashReportsConfig = [
@@ -22,11 +31,13 @@ const createProject = async (req, res) => {
             return res.status(400).json({errors: errors.array()});
         }
 
-        const {name, description} = req.body;
+        const {name, description, disable_issue_creation = false, suggested_labels = []} = req.body;
 
         const project = await Project.create({
             name,
             description,
+            disable_issue_creation,
+            suggested_labels: normalizeLabels(suggested_labels),
         });
 
         res.status(201).json({
@@ -42,7 +53,7 @@ const createProject = async (req, res) => {
 const getProjects = async (req, res) => {
     try {
         const projects = await Project.findAll({
-            attributes: ['id', 'name', 'description', 'logo_url', 'crash_reports_enabled', 'crash_reports_template', 'crash_reports_min_version', 'created_at'],
+            attributes: PUBLIC_ATTRIBUTES,
             order: [['created_at', 'DESC']],
         });
 
@@ -58,7 +69,7 @@ const getProject = async (req, res) => {
         const {id} = req.params;
 
         const project = await Project.findByPk(id, {
-            attributes: ['id', 'name', 'description', 'logo_url', 'crash_reports_enabled', 'crash_reports_template', 'crash_reports_min_version', 'created_at'],
+            attributes: PUBLIC_ATTRIBUTES,
         });
 
         if (!project) {
@@ -80,7 +91,7 @@ const updateProject = async (req, res) => {
         }
 
         const {id} = req.params;
-        const {name, description, disable_issue_creation, crash_reports_enabled, crash_reports_template, crash_reports_min_version} = req.body;
+        const {name, description, disable_issue_creation, suggested_labels, crash_reports_enabled, crash_reports_template, crash_reports_min_version} = req.body;
 
         if (!req.user.is_admin) {
             return res.status(403).json({error: 'Admin privileges required'});
@@ -94,6 +105,9 @@ const updateProject = async (req, res) => {
         const updateData = {name, description};
         if (disable_issue_creation !== undefined) {
             updateData.disable_issue_creation = disable_issue_creation;
+        }
+        if (suggested_labels !== undefined) {
+            updateData.suggested_labels = normalizeLabels(suggested_labels);
         }
         if (crash_reports_enabled !== undefined) {
             updateData.crash_reports_enabled = crash_reports_enabled;
@@ -307,13 +321,7 @@ const uploadProjectLogo = async (req, res) => {
 
         res.json({
             message: 'Project logo uploaded successfully',
-            project: {
-                id: project.id,
-                name: project.name,
-                description: project.description,
-                logo_url: project.logo_url,
-                created_at: project.created_at,
-            },
+            project,
         });
     } catch (error) {
         console.error('Project logo upload error:', error);
@@ -352,13 +360,7 @@ const deleteProjectLogo = async (req, res) => {
 
         res.json({
             message: 'Project logo deleted successfully',
-            project: {
-                id: project.id,
-                name: project.name,
-                description: project.description,
-                logo_url: null,
-                created_at: project.created_at,
-            },
+            project,
         });
     } catch (error) {
         console.error('Project logo delete error:', error);

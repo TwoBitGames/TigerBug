@@ -6,8 +6,9 @@ import {Label} from '../ui/label';
 import {Switch} from '../ui/switch';
 import {Badge} from '../ui/badge';
 import {Separator} from '../ui/separator';
-import {Key} from 'lucide-react';
 import {SiGoogle, SiDiscord} from '@icons-pack/react-simple-icons';
+import {PageLoader} from '../ui/states';
+import {AdminPage} from './AdminPage';
 import {useDialog} from '../../contexts/DialogContext';
 import {
     Dialog,
@@ -105,45 +106,16 @@ export const OAuthConfiguration = () => {
     };
 
     if (isLoading) {
-        return (
-            <div className="flex items-center justify-center py-24">
-                <div className="text-center space-y-4">
-                    <div className="relative">
-                        <div
-                            className="w-12 h-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin mx-auto"></div>
-                        <Key
-                            className="w-6 h-6 text-primary absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"/>
-                    </div>
-                    <div>
-                        <h3 className="text-lg font-semibold">Loading OAuth Configuration</h3>
-                        <p className="text-muted-foreground">Please wait while we fetch your settings...</p>
-                    </div>
-                </div>
-            </div>
-        );
+        return <PageLoader/>;
     }
 
     return (
-        <div className="p-6 space-y-6">
-            <div className="space-y-2">
-                <div className="flex items-center space-x-3">
-                    <div className="p-2 bg-primary/10 rounded-lg">
-                        <Key className="h-6 w-6 text-primary"/>
-                    </div>
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight">OAuth Configuration</h1>
-                        <p className="text-muted-foreground text-lg">
-                            Configure OAuth providers to allow users to sign in with their existing accounts.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
+        <AdminPage title="OAuth" description="Let people sign in with their existing accounts.">
             <div className="grid gap-6">
                 {configs.map((provider) => (
                     <Card key={provider.provider} className="overflow-hidden transition-shadow hover:shadow-md">
-                        <CardHeader className="pb-4">
-                            <div className="flex items-center justify-between">
+                        <CardHeader>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center space-x-4">
                                     <div className="flex items-center space-x-3">
                                         <div className="p-2 rounded-lg">
@@ -159,8 +131,8 @@ export const OAuthConfiguration = () => {
                                                 className="text-xl capitalize">{provider.provider}</CardTitle>
                                             <CardDescription className="mt-1">
                                                 {provider.is_enabled
-                                                    ? `${provider.provider} OAuth is active and ready to use.`
-                                                    : `Set up ${provider.provider} OAuth to enable sign-in.`
+                                                    ? 'Active and ready to use.'
+                                                    : 'Not set up yet.'
                                                 }
                                             </CardDescription>
                                         </div>
@@ -186,7 +158,7 @@ export const OAuthConfiguration = () => {
                                 </div>
                             </div>
                         </CardHeader>
-                        <CardContent className="pt-6">
+                        <CardContent>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div className="space-y-3">
                                     <div>
@@ -371,6 +343,6 @@ export const OAuthConfiguration = () => {
                     </DialogContent>
                 </Dialog>
             )}
-        </div>
+        </AdminPage>
     );
 };

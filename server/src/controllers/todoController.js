@@ -122,12 +122,12 @@ const getTodoTasks = async (req, res) => {
                 {
                     model: User,
                     as: 'author',
-                    attributes: ['id', 'username', 'email', 'profile_picture']
+                    attributes: ['id', 'username', 'profile_picture']
                 },
                 {
                     model: User,
                     as: 'assignee',
-                    attributes: ['id', 'username', 'email', 'profile_picture']
+                    attributes: ['id', 'username', 'profile_picture']
                 },
                 {
                     model: Project,

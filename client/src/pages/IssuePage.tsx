@@ -1,40 +1,28 @@
-import { useParams, useNavigate } from 'react-router-dom';
-import { IssueDetail } from '../components/IssueDetail';
+import {useLocation, useNavigate, useParams} from 'react-router-dom';
+import {IssueDetail} from '../components/IssueDetail';
 
 export const IssuePage = () => {
-  const { projectId, issueId } = useParams<{ projectId: string; issueId: string }>();
-  const navigate = useNavigate();
+    const {projectId, issueId} = useParams<{projectId: string; issueId: string}>();
+    const {state} = useLocation();
+    const navigate = useNavigate();
 
-  if (!projectId || !issueId) {
+    const handleBack = () => {
+        if (state?.fromList || state?.fromTodo) navigate(-1);
+        else navigate(`/projects/${projectId}`);
+    };
+
     return (
-      <div className="container py-8 px-4 text-center">
-        <h1 className="text-2xl font-bold text-foreground mb-4">Invalid URL</h1>
-        <p className="text-muted-foreground">Project ID and Issue ID are required.</p>
-      </div>
+        <main className="container py-6">
+            <IssueDetail
+                key={issueId}
+                issueId={Number(issueId)}
+                projectId={Number(projectId)}
+                backLabel={state?.fromTodo ? 'Back to To-Do' : 'Back to Issues'}
+                onBack={handleBack}
+                onDeleted={() => navigate(`/projects/${projectId}`, {replace: true})}
+                onNavigateToIssue={(id) => navigate(`/projects/${projectId}/issues/${id}`)}
+                onCreateSubIssue={(id) => navigate(`/projects/${projectId}/create-issue?parent=${id}`)}
+            />
+        </main>
     );
-  }
-
-  const handleBack = () => {
-    window.history.back();
-  };
-
-  const handleNavigateToIssue = (subIssueId: number) => {
-    navigate(`/projects/${projectId}/issues/${subIssueId}`);
-  };
-
-  const handleCreateSubIssue = (parentIssueId: number) => {
-    navigate(`/projects/${projectId}/create-issue?parent=${parentIssueId}`);
-  };
-
-  return (
-    <div className="container py-8 px-4">
-      <IssueDetail
-        issueId={parseInt(issueId)}
-        projectId={parseInt(projectId)}
-        onBack={handleBack}
-        onNavigateToIssue={handleNavigateToIssue}
-        onCreateSubIssue={handleCreateSubIssue}
-      />
-    </div>
-  );
 };

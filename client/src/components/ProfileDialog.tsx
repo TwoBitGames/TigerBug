@@ -131,7 +131,7 @@ export function ProfileDialog({isOpen, onClose}: ProfileDialogProps) {
                                     disabled={isLoading}
                                     className="flex-1"
                                 >
-                                    <Camera className="h-4 w-4 mr-2" />
+                                    <Camera className="h-4 w-4" />
                                     {user?.profile_picture ? 'Change' : 'Upload'}
                                 </Button>
                                 {user?.profile_picture && (
@@ -143,7 +143,7 @@ export function ProfileDialog({isOpen, onClose}: ProfileDialogProps) {
                                         disabled={isLoading}
                                         className="flex-1 text-destructive hover:text-destructive"
                                     >
-                                        <Trash2 className="h-4 w-4 mr-2" />
+                                        <Trash2 className="h-4 w-4" />
                                         Remove
                                     </Button>
                                 )}
@@ -200,7 +200,7 @@ export function ProfileDialog({isOpen, onClose}: ProfileDialogProps) {
                                         onClick={() => setShowNotificationSettings(true)}
                                         className="w-full justify-start"
                                     >
-                                        <Bell className="h-4 w-4 mr-2" />
+                                        <Bell className="h-4 w-4" />
                                         Email Notification Settings
                                     </Button>
                                 </div>

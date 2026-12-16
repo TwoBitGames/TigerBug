@@ -29,6 +29,11 @@ const validateRegister = [
 const validateLogin = [
     body('identifier').notEmpty().withMessage('Username or email is required'),
     body('password').notEmpty(),
+    (req, res, next) => {
+        req.body.normalizedEmail = req.body.identifier;
+        next();
+    },
+    body('normalizedEmail').if(body('identifier').isEmail()).normalizeEmail(),
 ];
 
 const validateVerifyEmail = [
@@ -56,6 +61,38 @@ const validateResetPassword = [
     body('password').isLength({min: 6}).withMessage('Password must be at least 6 characters long'),
 ];
 
+const issueVerificationCode = async (user) => {
+    const code = generateVerificationCode();
+    await user.update({
+        verification_code: code,
+        verification_code_expires: generateVerificationExpiry(),
+    });
+
+    try {
+        return await sendVerificationEmail(user.email, code);
+    } catch (error) {
+        console.error('Failed to send verification email:', error);
+        return false;
+    }
+};
+
+const restartRegistration = async (user, password, res) => {
+    const isOwner = user.password_hash && await comparePassword(password, user.password_hash);
+    if (!isOwner) {
+        return res.status(400).json({
+            error: 'This email is already registered but not verified yet. Sign in with your original password or use "Forgot password".',
+        });
+    }
+
+    const emailSent = await issueVerificationCode(user);
+    res.json({
+        message: 'This account is waiting for verification. A new code has been created.',
+        requiresVerification: true,
+        emailSent,
+        user: {id: user.id, username: user.username, email: user.email, is_verified: false},
+    });
+};
+
 const register = async (req, res) => {
     try {
         const errors = validationResult(req);
@@ -75,6 +112,9 @@ const register = async (req, res) => {
         });
 
         if (existingUser) {
+            if (existingUser.email === email && !existingUser.is_verified) {
+                return await restartRegistration(existingUser, password, res);
+            }
             if (existingUser.email === email) {
                 return res.status(400).json({error: 'User already exists with this email'});
             }
@@ -84,28 +124,18 @@ const register = async (req, res) => {
         }
 
         const passwordHash = await hashPassword(password);
-        const verificationCode = generateVerificationCode();
-        const verificationExpiry = generateVerificationExpiry();
-
         const user = await User.create({
             username,
             email,
             password_hash: passwordHash,
             is_verified: false,
-            verification_code: verificationCode,
-            verification_code_expires: verificationExpiry,
         });
-
-        try {
-            await sendVerificationEmail(email, verificationCode);
-            console.log(`Verification email sent to ${email}`);
-        } catch (emailError) {
-            console.error('Failed to send verification email:', emailError);
-        }
+        const emailSent = await issueVerificationCode(user);
 
         res.status(201).json({
             message: 'User created successfully. Please check your email for verification code.',
             requiresVerification: true,
+            emailSent,
             user: {
                 id: user.id,
                 username: user.username,
@@ -127,12 +157,12 @@ const login = async (req, res) => {
             return res.status(400).json({errors: errors.array()});
         }
 
-        const {identifier, password} = req.body;
+        const {identifier, normalizedEmail, password} = req.body;
 
         const user = await User.findOne({
             where: {
                 [Op.or]: [
-                    {email: identifier},
+                    {email: [identifier, identifier.toLowerCase(), normalizedEmail]},
                     {username: identifier}
                 ]
             }
@@ -227,7 +257,7 @@ const setupFirstAdmin = async (req, res) => {
 
         const passwordHash = await hashPassword(password);
         const user = await User.create({
-            username: 'admin', // Default username for first admin
+            username: 'admin',
             email,
             password_hash: passwordHash,
             is_admin: true,
@@ -327,20 +357,8 @@ const resendVerificationCode = async (req, res) => {
             return res.status(400).json({error: 'Email already verified'});
         }
 
-        const verificationCode = generateVerificationCode();
-        const verificationExpiry = generateVerificationExpiry();
-
-        await user.update({
-            verification_code: verificationCode,
-            verification_code_expires: verificationExpiry,
-        });
-
-        try {
-            await sendVerificationEmail(email, verificationCode);
-            console.log(`Verification email resent to ${email}`);
-        } catch (emailError) {
-            console.error('Failed to resend verification email:', emailError);
-            return res.status(500).json({error: 'Failed to send verification email'});
+        if (!await issueVerificationCode(user)) {
+            return res.status(502).json({error: 'The verification email could not be sent. Please try again later.'});
         }
 
         res.json({
@@ -545,8 +563,9 @@ const forgotPassword = async (req, res) => {
         });
 
         try {
-            await sendPasswordResetEmail(email, resetToken);
-            console.log(`Password reset email sent to ${email}`);
+            if (!await sendPasswordResetEmail(email, resetToken)) {
+                throw new Error('The mail server did not accept the message');
+            }
         } catch (emailError) {
             console.error('Failed to send password reset email:', emailError);
             return res.status(500).json({error: 'Failed to send password reset email'});
@@ -585,6 +604,7 @@ const resetPassword = async (req, res) => {
 
         await user.update({
             password_hash: passwordHash,
+            is_verified: true,
             password_reset_token: null,
             password_reset_expires: null,
         });

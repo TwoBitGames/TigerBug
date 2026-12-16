@@ -92,7 +92,7 @@ export const PasswordResetDialog = ({open, onOpenChange}: PasswordResetDialogPro
                                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
                                 ) : (
                                     <>
-                                        <KeyRound className="h-4 w-4 mr-2"/>
+                                        <KeyRound className="h-4 w-4"/>
                                         Send Reset Link
                                     </>
                                 )}

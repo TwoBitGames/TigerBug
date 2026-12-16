@@ -1,8 +1,13 @@
-import {useState, useEffect} from 'react';
+import {useCallback, useEffect, useState} from 'react';
+import {Activity, FileQuestion, MessageSquare} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
 import {useDialog} from '../contexts/DialogContext';
+import {useProjects} from '../contexts/ProjectsContext';
+import {useDocumentTitle} from '../hooks/use-document-title';
+import {useVote} from '../hooks/use-vote';
+import {RequestError} from '../lib/request';
 import {postsApi, commentsApi, attachmentsApi, projectsApi} from '../services/api';
-import type {Post, Comment, UpdatePostData, CreateCommentData, Attachment, User as UserType} from '../types';
+import type {Post, Comment, UpdatePostData, Attachment, User} from '../types';
 
 import {IssueHeader} from './issue/IssueHeader';
 import {IssueCard} from './issue/IssueCard';
@@ -15,229 +20,126 @@ import {ActivitiesList} from './issue/ActivitiesList';
 import {EditIssueSheet} from './issue/EditIssueSheet';
 import {SubIssues} from './issue/SubIssues';
 import {isImageFile, isTextFile} from './issue/fileUtils';
+import {Button} from './ui/button';
+import {Skeleton} from './ui/skeleton';
+import {EmptyState, ErrorState} from './ui/states';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from './ui/tabs';
-import {MessageSquare, Activity} from 'lucide-react';
 
 interface IssueDetailProps {
     issueId: number;
     projectId: number;
+    backLabel: string;
     onBack: () => void;
-    onNavigateToIssue?: (issueId: number) => void;
-    onCreateSubIssue?: (parentIssueId: number) => void;
+    onDeleted: () => void;
+    onNavigateToIssue: (issueId: number) => void;
+    onCreateSubIssue: (parentIssueId: number) => void;
 }
 
-export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCreateSubIssue}: IssueDetailProps) => {
-    const {isAuthenticated} = useAuth();
-    const {confirm, alert} = useDialog();
+const messageOf = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
+
+export const IssueDetail = ({
+                                issueId,
+                                projectId,
+                                backLabel,
+                                onBack,
+                                onDeleted,
+                                onNavigateToIssue,
+                                onCreateSubIssue,
+                            }: IssueDetailProps) => {
+    const {isAuthenticated, sessionId, setLoginOpen} = useAuth();
+    const {confirm, alert, toast} = useDialog();
+    const {projects} = useProjects();
+
     const [issue, setIssue] = useState<Post | null>(null);
+    const [loadError, setLoadError] = useState<'missing' | 'failed' | null>(null);
     const [comments, setComments] = useState<Comment[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isVoting, setIsVoting] = useState(false);
+    const [projectMembers, setProjectMembers] = useState<User[]>([]);
+    const [revision, setRevision] = useState(0);
+
     const [isEditSheetOpen, setIsEditSheetOpen] = useState(false);
     const [newComment, setNewComment] = useState('');
+    const [commentAttachments, setCommentAttachments] = useState<File[]>([]);
+    const [isSubmittingComment, setIsSubmittingComment] = useState(false);
     const [editingComment, setEditingComment] = useState<number | null>(null);
     const [editCommentText, setEditCommentText] = useState('');
-    const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-    const [error, setError] = useState<string | null>(null);
 
-    const [editTitle, setEditTitle] = useState('');
-    const [editDescription, setEditDescription] = useState('');
-    const [editStatus, setEditStatus] = useState<'Open' | 'In Progress' | 'Closed'>('Open');
-    const [editIsPrivate, setEditIsPrivate] = useState(false);
-    const [editPriority, setEditPriority] = useState<'Low' | 'Medium' | 'High' | 'Critical'>('Medium');
-    const [editIssueType, setEditIssueType] = useState<'Bug' | 'Feature'>('Bug');
-    const [editAssigneeId, setEditAssigneeId] = useState<string>('unassigned');
-    const [editStoryPoints, setEditStoryPoints] = useState<string>('');
-    const [editTimeEstimate, setEditTimeEstimate] = useState<string>('');
-    const [editDueDate, setEditDueDate] = useState<Date | undefined>();
-    const [editLabels, setEditLabels] = useState<string[]>([]);
-    const [newEditLabel, setNewEditLabel] = useState('');
-
-    const [projectMembers, setProjectMembers] = useState<UserType[]>([]);
-
-    const [attachments, setAttachments] = useState<Attachment[]>([]);
     const [selectedAttachment, setSelectedAttachment] = useState<Attachment | null>(null);
     const [isAttachmentDialogOpen, setIsAttachmentDialogOpen] = useState(false);
 
-    const [commentAttachments, setCommentAttachments] = useState<File[]>([]);
-
+    const attachments = issue?.attachments || [];
     const canEdit = Boolean(issue?.can_edit);
     const canDelete = Boolean(issue?.can_delete);
-    const canChangeStatus = Boolean(issue?.can_change_status);
-    const canEditManagerFields = Boolean(issue?.can_edit_manager_fields);
+    useDocumentTitle(issue?.title);
+
+    const loadIssue = useCallback(async () => {
+        try {
+            setIssue(await postsApi.getById(projectId, issueId));
+            setLoadError(null);
+        } catch (error) {
+            const isMissing = error instanceof RequestError && [403, 404].includes(error.status);
+            if (isMissing) setIssue(null);
+            setLoadError(isMissing ? 'missing' : 'failed');
+        }
+    }, [projectId, issueId]);
+
+    const loadComments = useCallback(async () => {
+        try {
+            setComments(await commentsApi.getAll(projectId, issueId));
+        } catch (error) {
+            console.error('Failed to load comments:', error);
+        }
+    }, [projectId, issueId]);
 
     useEffect(() => {
         loadIssue();
         loadComments();
-        loadProjectMembers();
-    }, [issueId, projectId]);
+    }, [loadIssue, loadComments, sessionId]);
 
-    const loadProjectMembers = async () => {
-        try {
-            const members = await projectsApi.getMembers(projectId);
-            setProjectMembers(members);
-        } catch (error) {
+    const canEditManagerFields = Boolean(issue?.can_edit_manager_fields);
+    useEffect(() => {
+        if (!canEditManagerFields) return;
+        projectsApi.getMembers(projectId).then(setProjectMembers).catch((error) => {
             console.error('Failed to load project members:', error);
-        }
-    };
+        });
+    }, [projectId, canEditManagerFields]);
 
-    const loadIssue = async () => {
-        try {
-            setIsLoading(true);
-            const data = await postsApi.getById(projectId, issueId);
-            setIssue(data);
-            setEditTitle(data.title);
-            setEditDescription(data.description);
-            setEditStatus(data.status);
-            setEditIsPrivate(data.is_private);
-            setEditPriority(data.priority || 'Medium');
-            setEditIssueType(data.issue_type || 'Bug');
-            setEditAssigneeId(data.assignee_id?.toString() || 'unassigned');
-            setEditStoryPoints(data.story_points?.toString() || '');
-            setEditTimeEstimate(data.time_estimate?.toString() || '');
-            setEditDueDate(data.due_date ? new Date(data.due_date) : undefined);
-            setEditLabels(data.labels || []);
-
-            if (data.attachments) {
-                setAttachments(data.attachments);
-            }
-        } catch (error) {
-            console.error('Failed to load issue:', error);
-            setError('Failed to load issue details');
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const refreshIssue = async () => {
-        try {
-            const data = await postsApi.getById(projectId, issueId);
-            setIssue(data);
-            setEditTitle(data.title);
-            setEditDescription(data.description);
-            setEditStatus(data.status);
-            setEditIsPrivate(data.is_private);
-            setEditPriority(data.priority || 'Medium');
-            setEditIssueType(data.issue_type || 'Bug');
-            setEditAssigneeId(data.assignee_id?.toString() || 'unassigned');
-            setEditStoryPoints(data.story_points?.toString() || '');
-            setEditTimeEstimate(data.time_estimate?.toString() || '');
-            setEditDueDate(data.due_date ? new Date(data.due_date) : undefined);
-            setEditLabels(data.labels || []);
-
-            if (data.attachments) {
-                setAttachments(data.attachments);
-            }
-        } catch (error) {
-            console.error('Failed to refresh issue:', error);
-        }
-    };
-
-    const loadComments = async () => {
-        try {
-            const data = await commentsApi.getAll(projectId, issueId);
-            setComments(data);
-        } catch (error) {
-            console.error('Failed to load comments:', error);
-        }
-    };
-
-    const handleSaveIssue = async () => {
-        if (!issue) return;
-
-        try {
-            const updateData: UpdatePostData = {
-                title: editTitle,
-                description: editDescription,
-            };
-
-            if (canChangeStatus) {
-                updateData.status = editStatus;
-                updateData.is_private = editIsPrivate;
-            }
-
-            if (canEditManagerFields) {
-                updateData.priority = editPriority;
-                updateData.issue_type = editIssueType;
-                updateData.assignee_id = editAssigneeId && editAssigneeId !== 'unassigned' ? parseInt(editAssigneeId) : null;
-                updateData.story_points = editStoryPoints ? parseInt(editStoryPoints) : undefined;
-                updateData.time_estimate = editTimeEstimate ? parseInt(editTimeEstimate) : undefined;
-                updateData.due_date = editDueDate ? editDueDate.toISOString().split('T')[0] : undefined;
-                updateData.labels = editLabels;
-            }
-
-            await postsApi.update(projectId, issueId, updateData);
-            await refreshIssue();
-            setIsEditSheetOpen(false);
-        } catch (error) {
-            console.error('Failed to update issue:', error);
-            setError('Failed to update issue');
-        }
-    };
-
-    const handleOpenEditSheet = () => {
-        if (issue) {
-            setEditTitle(issue.title);
-            setEditDescription(issue.description);
-            setEditStatus(issue.status);
-            setEditIsPrivate(issue.is_private);
-            setEditPriority(issue.priority || 'Medium');
-            setEditIssueType(issue.issue_type || 'Bug');
-            setEditAssigneeId(issue.assignee_id?.toString() || 'unassigned');
-            setEditStoryPoints(issue.story_points?.toString() || '');
-            setEditTimeEstimate(issue.time_estimate?.toString() || '');
-            setEditDueDate(issue.due_date ? new Date(issue.due_date) : undefined);
-            setEditLabels(issue.labels || []);
-            setNewEditLabel('');
-            setIsEditSheetOpen(true);
-        }
+    const handleSaveIssue = async (data: UpdatePostData) => {
+        await postsApi.update(projectId, issueId, data);
+        await loadIssue();
+        setRevision((r) => r + 1);
+        setIsEditSheetOpen(false);
+        toast('Changes saved', {variant: 'success', duration: 2500});
     };
 
     const handleDeleteIssue = async () => {
-        if (!issue) return;
-
-        const confirmed = await confirm('Are you sure you want to delete this issue?');
-        if (!confirmed) return;
+        if (!await confirm('The issue and its comments will be deleted. This cannot be undone.', 'Delete this issue?')) return;
 
         try {
             await postsApi.delete(projectId, issueId);
-            onBack();
+            toast('Issue deleted', {variant: 'success'});
+            onDeleted();
         } catch (error) {
-            console.error('Failed to delete issue:', error);
-            setError('Failed to delete issue');
+            toast(messageOf(error, 'The issue could not be deleted'), {variant: 'destructive'});
         }
     };
 
-    const handleToggleVote = async () => {
-        if (!issue || !isAuthenticated) return;
-
-        try {
-            setIsVoting(true);
-            await postsApi.toggleVote(projectId, issueId);
-            await refreshIssue();
-        } catch (error) {
-            console.error('Failed to toggle vote:', error);
-        } finally {
-            setIsVoting(false);
-        }
-    };
+    const updateIssue = useCallback((_id: number, change: (post: Post) => Post) => {
+        setIssue((current) => current && change(current));
+    }, []);
+    const vote = useVote(updateIssue);
 
     const handleSubmitComment = async () => {
         if (!newComment.trim() || !isAuthenticated) return;
 
         try {
             setIsSubmittingComment(true);
-            const commentData: CreateCommentData = {
-                message: newComment.trim(),
-            };
-
-            const createdComment = await commentsApi.create(projectId, issueId, commentData);
+            const createdComment = await commentsApi.create(projectId, issueId, {message: newComment.trim()});
 
             if (commentAttachments.length > 0) {
                 try {
                     await attachmentsApi.upload(commentAttachments, 'comment', createdComment.id);
                 } catch (uploadError) {
-                    console.error('Failed to upload comment attachments:', uploadError);
+                    toast(messageOf(uploadError, 'The attachments could not be uploaded'), {variant: 'destructive'});
                 }
             }
 
@@ -245,8 +147,7 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
             setCommentAttachments([]);
             await loadComments();
         } catch (error) {
-            console.error('Failed to submit comment:', error);
-            setError('Failed to submit comment');
+            toast(messageOf(error, 'The comment could not be saved'), {variant: 'destructive'});
         } finally {
             setIsSubmittingComment(false);
         }
@@ -259,8 +160,7 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
             setEditCommentText('');
             await loadComments();
         } catch (error) {
-            console.error('Failed to update comment:', error);
-            setError('Failed to update comment');
+            toast(messageOf(error, 'The comment could not be saved'), {variant: 'destructive'});
         }
     };
 
@@ -272,14 +172,11 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
             await commentsApi.delete(projectId, issueId, commentId);
             await loadComments();
         } catch (error) {
-            console.error('Failed to delete comment:', error);
-            setError('Failed to delete comment');
+            toast(messageOf(error, 'The comment could not be deleted'), {variant: 'destructive'});
         }
     };
 
-    const handleDownloadAttachment = (attachmentId: number) => {
-        attachmentsApi.download(attachmentId);
-    };
+    const handleDownloadAttachment = (attachment: Attachment) => attachmentsApi.download(attachment);
 
     const handleDeleteAttachment = async (attachmentId: number) => {
         const confirmed = await confirm('Are you sure you want to delete this attachment?');
@@ -287,9 +184,10 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
 
         try {
             await attachmentsApi.delete(attachmentId);
-            await refreshIssue();
+            setIsAttachmentDialogOpen(false);
+            await Promise.all([loadIssue(), loadComments()]);
         } catch (error) {
-            console.error('Failed to delete attachment:', error);
+            toast(messageOf(error, 'The attachment could not be deleted'), {variant: 'destructive'});
         }
     };
 
@@ -298,73 +196,57 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
             setSelectedAttachment(attachment);
             setIsAttachmentDialogOpen(true);
         } else {
-            handleDownloadAttachment(attachment.id);
+            handleDownloadAttachment(attachment);
         }
     };
-
-    const handleSubIssueClick = (subIssueId: number) => {
-        if (onNavigateToIssue) {
-            onNavigateToIssue(subIssueId);
-        }
-    };
-
-    const handleCreateSubIssue = () => {
-        if (onCreateSubIssue && issue) {
-            onCreateSubIssue(issue.id);
-        }
-    };
-
-    const hasMetadata = Boolean(
-        issue?.assignee ||
-        issue?.story_points ||
-        issue?.time_estimate ||
-        issue?.due_date ||
-        (issue?.labels && issue.labels.length > 0)
-    );
-
-    if (isLoading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-muted-foreground">Loading issue details...</div>
-            </div>
-        );
-    }
 
     if (!issue) {
+        if (loadError === 'failed') return <ErrorState title="The issue could not be loaded" onRetry={loadIssue}/>;
+        if (loadError === 'missing') {
+            return (
+                <EmptyState
+                    icon={<FileQuestion/>}
+                    title="Issue not available"
+                    description={isAuthenticated
+                        ? 'It was deleted or you do not have access to it.'
+                        : 'It was deleted or is only visible to team members.'}
+                    action={(
+                        <>
+                            <Button variant="outline" onClick={onBack}>{backLabel}</Button>
+                            {!isAuthenticated && <Button onClick={() => setLoginOpen(true)}>Sign In</Button>}
+                        </>
+                    )}
+                />
+            );
+        }
         return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-muted-foreground">Issue not found</div>
+            <div role="status" aria-label="Loading issue" className="space-y-6">
+                <Skeleton className="h-8 w-36"/>
+                <Skeleton className="h-64 rounded-xl"/>
+                <Skeleton className="h-40 rounded-xl"/>
             </div>
         );
     }
+
+    const hasMetadata = Boolean(issue.assignee || issue.story_points || issue.time_estimate || issue.due_date || issue.labels?.length);
 
     return (
         <div className="space-y-6">
             <IssueHeader
                 canEdit={canEdit}
                 canDelete={canDelete}
+                backLabel={backLabel}
                 onBack={onBack}
-                onEdit={handleOpenEditSheet}
+                onEdit={() => setIsEditSheetOpen(true)}
                 onDelete={handleDeleteIssue}
             />
 
-            {error && (
-                <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-red-400 text-sm">
-                    {error}
-                </div>
-            )}
-
-            <div className={hasMetadata ? "flex flex-col lg:flex-row gap-6" : "flex flex-col"}>
-                <div className="flex-1">
-                    <IssueCard
-                        issue={issue}
-                        isAuthenticated={isAuthenticated}
-                        isVoting={isVoting}
-                        onToggleVote={handleToggleVote}
-                    />
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                <div className="min-w-0 flex-1">
+                    <IssueCard issue={issue} onToggleVote={() => vote(issue)}/>
                 </div>
                 {hasMetadata && (
-                    <div className="lg:w-80 lg:flex-shrink-0">
+                    <div className="lg:w-72 lg:shrink-0">
                         <IssueMetadata issue={issue}/>
                     </div>
                 )}
@@ -381,21 +263,23 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
             {!issue.parent_issue_id && (
                 <SubIssues
                     issue={issue}
-                    onSubIssueClick={handleSubIssueClick}
-                    onCreateSubIssue={handleCreateSubIssue}
+                    onSubIssueClick={onNavigateToIssue}
+                    onCreateSubIssue={() => onCreateSubIssue(issue.id)}
                 />
             )}
 
-            <Tabs defaultValue="comments" className="space-y-4">
+            <Tabs key={isAuthenticated ? 'member' : 'visitor'} defaultValue="comments" className="space-y-4">
                 <TabsList className="cursor-pointer">
                     <TabsTrigger value="comments" className="flex items-center gap-2 cursor-pointer">
                         <MessageSquare className="h-4 w-4"/>
                         Comments ({comments.length})
                     </TabsTrigger>
-                    <TabsTrigger value="activities" className="flex items-center gap-2 cursor-pointer">
-                        <Activity className="h-4 w-4"/>
-                        Activities
-                    </TabsTrigger>
+                    {isAuthenticated && (
+                        <TabsTrigger value="activities" className="flex items-center gap-2 cursor-pointer">
+                            <Activity className="h-4 w-4"/>
+                            Activities
+                        </TabsTrigger>
+                    )}
                 </TabsList>
 
                 <TabsContent value="comments" className="space-y-4">
@@ -411,7 +295,7 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
                         onDownloadAttachment={handleDownloadAttachment}
                     />
 
-                    {isAuthenticated && (
+                    {isAuthenticated ? (
                         <CommentForm
                             newComment={newComment}
                             setNewComment={setNewComment}
@@ -421,6 +305,11 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
                             isSubmitting={isSubmittingComment}
                             onAlert={alert}
                         />
+                    ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-5 py-4">
+                            <p className="text-sm text-muted-foreground">Sign in to join the discussion.</p>
+                            <Button variant="outline" size="sm" onClick={() => setLoginOpen(true)}>Sign In</Button>
+                        </div>
                     )}
                 </TabsContent>
 
@@ -428,6 +317,7 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
                     <ActivitiesList
                         projectId={projectId}
                         postId={issueId}
+                        key={revision}
                     />
                 </TabsContent>
             </Tabs>
@@ -442,36 +332,12 @@ export const IssueDetail = ({issueId, projectId, onBack, onNavigateToIssue, onCr
             />
 
             <EditIssueSheet
+                issue={issue}
                 isOpen={isEditSheetOpen}
                 onClose={() => setIsEditSheetOpen(false)}
                 onSave={handleSaveIssue}
-                editTitle={editTitle}
-                setEditTitle={setEditTitle}
-                editDescription={editDescription}
-                setEditDescription={setEditDescription}
-                editStatus={editStatus}
-                setEditStatus={setEditStatus}
-                editIsPrivate={editIsPrivate}
-                setEditIsPrivate={setEditIsPrivate}
-                editPriority={editPriority}
-                setEditPriority={setEditPriority}
-                editIssueType={editIssueType}
-                setEditIssueType={setEditIssueType}
-                editAssigneeId={editAssigneeId}
-                setEditAssigneeId={setEditAssigneeId}
-                editStoryPoints={editStoryPoints}
-                setEditStoryPoints={setEditStoryPoints}
-                editTimeEstimate={editTimeEstimate}
-                setEditTimeEstimate={setEditTimeEstimate}
-                editDueDate={editDueDate}
-                setEditDueDate={setEditDueDate}
-                editLabels={editLabels}
-                setEditLabels={setEditLabels}
-                newEditLabel={newEditLabel}
-                setNewEditLabel={setNewEditLabel}
-                canChangeStatus={canChangeStatus}
-                canEditManagerFields={canEditManagerFields}
                 projectMembers={projectMembers}
+                suggestedLabels={projects.find((p) => p.id === projectId)?.suggested_labels}
             />
         </div>
     );

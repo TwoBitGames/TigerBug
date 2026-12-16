@@ -3,7 +3,9 @@ import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../ui/c
 import {Button} from '../ui/button';
 import {Input} from '../ui/input';
 import {Label} from '../ui/label';
-import {Mail} from 'lucide-react';
+import {Switch} from '../ui/switch';
+import {PageLoader} from '../ui/states';
+import {AdminPage} from './AdminPage';
 import {useDialog} from '../../contexts/DialogContext';
 import {adminApi} from '../../services/api';
 import type {UpdateSMTPConfigData} from '../../types';
@@ -71,31 +73,11 @@ export const SMTPConfiguration = () => {
     };
 
     if (loading) {
-        return (
-            <div className="p-6">
-                <div className="flex items-center justify-center h-64">
-                    <div>Loading SMTP configuration...</div>
-                </div>
-            </div>
-        );
+        return <PageLoader/>;
     }
 
     return (
-        <div className="p-6">
-            <div className="space-y-2 mb-6">
-                <div className="flex items-center space-x-3">
-                    <div className="p-2 bg-primary/10 rounded-lg">
-                        <Mail className="h-6 w-6 text-primary"/>
-                    </div>
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight">SMTP Configuration</h1>
-                        <p className="text-muted-foreground text-lg">
-                            Configure email settings for system notifications and user communications.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
+        <AdminPage title="Email" description="The mail server for verification codes, password resets and notifications.">
             <Card>
                 <CardHeader>
                     <CardTitle>Email Server Settings</CardTitle>
@@ -106,7 +88,7 @@ export const SMTPConfiguration = () => {
                 <CardContent className="space-y-6">
                     <form onSubmit={handleUpdateSMTP} className="space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
+                            <div className="space-y-2">
                                 <Label htmlFor="host">SMTP Host</Label>
                                 <Input
                                     id="host"
@@ -116,7 +98,7 @@ export const SMTPConfiguration = () => {
                                     required
                                 />
                             </div>
-                            <div>
+                            <div className="space-y-2">
                                 <Label htmlFor="port">Port</Label>
                                 <Input
                                     id="port"
@@ -128,7 +110,7 @@ export const SMTPConfiguration = () => {
                             </div>
                         </div>
 
-                        <div>
+                        <div className="space-y-2">
                             <Label htmlFor="username">Username</Label>
                             <Input
                                 id="username"
@@ -138,7 +120,7 @@ export const SMTPConfiguration = () => {
                             />
                         </div>
 
-                        <div>
+                        <div className="space-y-2">
                             <Label htmlFor="password">Password</Label>
                             <Input
                                 id="password"
@@ -149,7 +131,7 @@ export const SMTPConfiguration = () => {
                             />
                         </div>
 
-                        <div>
+                        <div className="space-y-2">
                             <Label htmlFor="from_address">From Address</Label>
                             <Input
                                 id="from_address"
@@ -162,26 +144,23 @@ export const SMTPConfiguration = () => {
                         </div>
 
                         <div className="flex items-center space-x-2">
-                            <input
-                                type="checkbox"
+                            <Switch
                                 id="use_tls"
                                 checked={smtpForm.use_tls}
-                                onChange={(e) => setSMTPForm({...smtpForm, use_tls: e.target.checked})}
-                                className="rounded border border-input"
+                                onCheckedChange={(use_tls) => setSMTPForm({...smtpForm, use_tls})}
                             />
                             <Label htmlFor="use_tls">Use TLS/SSL encryption</Label>
                         </div>
 
                         <Button type="submit" className="w-full md:w-auto">
-                            Update SMTP Configuration
+                            Save changes
                         </Button>
                     </form>
 
-                    {/* Test Configuration */}
                     <div className="pt-6 border-t">
                         <h3 className="text-lg font-semibold mb-4">Test Configuration</h3>
                         <div className="space-y-4">
-                            <div>
+                            <div className="space-y-2">
                                 <Label htmlFor="test_email">Test Email Address</Label>
                                 <Input
                                     id="test_email"
@@ -203,6 +182,6 @@ export const SMTPConfiguration = () => {
                     </div>
                 </CardContent>
             </Card>
-        </div>
+        </AdminPage>
     );
 };

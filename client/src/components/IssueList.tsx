@@ -1,814 +1,496 @@
-import {
-    ArrowUpFromLine,
-    Circle,
-    Clock,
-    CheckCircle,
-    User,
-    Calendar,
-    Target,
-    Search,
-    Filter,
-    X,
-    Loader2,
-    GitBranch,
-    Lock,
-    ChevronLeft,
-    ChevronRight,
-    ChevronsLeft,
-    ChevronsRight
-} from 'lucide-react';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {Link} from 'react-router-dom';
+import {ArrowDownWideNarrow, ArrowUpNarrowWide, Columns3, Inbox, List, Loader2, Plus, Search, SearchX, X} from 'lucide-react';
+import * as m from 'motion/react-m';
 import {Button} from './ui/button';
-import {Card, CardContent} from './ui/card';
 import {Badge} from './ui/badge';
-import {Avatar, AvatarFallback, AvatarImage} from './ui/avatar';
 import {Input} from './ui/input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from './ui/select';
-import {PriorityBadge} from './ui/priority-badge';
-import {IssueTypeBadge} from './ui/issue-type-badge';
+import {SegmentedControl} from './ui/segmented-control';
+import {Pagination} from './ui/pagination';
+import {EmptyState, ErrorState, ListSkeleton} from './ui/states';
 import {ProjectLogo} from './ui/project-logo';
-import type {Post, Project} from '../types';
-import {useState, useEffect, useCallback} from 'react';
+import {FadeIn} from './motion';
+import {IssueBoardCard, IssueRow} from './issue/IssueRow';
+import {StatusIcon, STATUSES} from './issue/status';
 import {postsApi} from '../services/api';
+import {useAuth} from '../contexts/AuthContext';
+import {useDialog} from '../contexts/DialogContext';
+import {useProjects} from '../contexts/ProjectsContext';
+import {useViewMode} from '../contexts/ViewModeContext';
 import {useDebounce} from '../hooks/use-debounce';
+import {useIssueFilters} from '../hooks/use-issue-filters';
+import {useVote} from '../hooks/use-vote';
+import {cn} from '../lib/utils';
+import type {Post, Project, User} from '../types';
 
-interface IssueListProps {
-    project: Project;
-    filterType: 'all' | 'open' | 'in progress' | 'closed';
-    viewMode: 'list' | 'kanban';
-    votingPosts?: Set<number>;
-    onFilterChange: (filter: 'all' | 'open' | 'in progress' | 'closed') => void;
-    onUpvote: (postId: number) => Promise<void>;
-    onStatusChange: (postId: number, status: 'Open' | 'In Progress' | 'Closed') => void;
-    onIssueClick: (postId: number) => void;
-}
+type Status = Post['status'];
+type ListData = Awaited<ReturnType<typeof postsApi.getAll>>;
+type BoardData = Awaited<ReturnType<typeof postsApi.getKanban>>;
 
-export const IssueList = ({
-                              project,
-                              filterType,
-                              viewMode,
-                              votingPosts = new Set(),
-                              onFilterChange,
-                              onUpvote,
-                              onStatusChange,
-                              onIssueClick,
-                          }: IssueListProps) => {
-    const [draggedPost, setDraggedPost] = useState<number | null>(null);
-    const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+const PAGE_SIZE = 25;
+const COLUMN_SIZE = 20;
 
-    const [searchQuery, setSearchQuery] = useState('');
-    const [priorityFilter, setPriorityFilter] = useState<string>('all');
-    const [typeFilter, setTypeFilter] = useState<string>('all');
-    const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
-    const [sortBy, setSortBy] = useState<string>('created_at');
-    const [sortOrder, setSortOrder] = useState<'ASC' | 'DESC'>('DESC');
+const STATUS_FILTERS = [
+    {value: 'all', label: 'All'},
+    {value: 'open', label: 'Open'},
+    {value: 'in progress', label: 'In Progress'},
+    {value: 'closed', label: 'Closed'},
+];
 
-    const [posts, setPosts] = useState<Post[]>([]);
-    const [kanbanData, setKanbanData] = useState<any>(null);
-    const [pagination, setPagination] = useState<any>(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [loadingColumns, setLoadingColumns] = useState<Set<string>>(new Set());
-    const [currentPage, setCurrentPage] = useState(1);
-    const [columnPages, setColumnPages] = useState({
-        'Open': 1,
-        'In Progress': 1,
-        'Closed': 1
+const SORT_OPTIONS = [
+    ['created_at', 'Created'],
+    ['updated_at', 'Updated'],
+    ['title', 'Title'],
+    ['vote_count', 'Votes'],
+    ['priority', 'Priority'],
+    ['due_date', 'Due date'],
+];
+
+const cache = new Map<string, ListData | BoardData>();
+
+const remember = (key: string, data: ListData | BoardData) => {
+    cache.delete(key);
+    cache.set(key, data);
+    if (cache.size > 20) cache.delete(cache.keys().next().value!);
+};
+
+const or = (value: string) => value === 'all' ? undefined : value;
+
+export const IssueList = ({project}: {project: Project}) => {
+    const {sessionId, isAuthenticated, user} = useAuth();
+    const {memberProjectIds} = useProjects();
+    const {toast} = useDialog();
+    const {viewMode, setViewMode} = useViewMode();
+    const {filters, setFilters, clearFilters, hasActiveFilters} = useIssueFilters();
+
+    const [searchInput, setSearchInput] = useState(filters.q);
+    const debouncedSearch = useDebounce(searchInput, 300);
+    const [assignees, setAssignees] = useState<User[]>([]);
+
+    const isBoard = viewMode === 'kanban';
+    const queryKey = JSON.stringify([project.id, sessionId, viewMode, {...filters, ...(isBoard && {status: '', page: '', sort: '', order: ''})}]);
+    const [result, setResult] = useState<{key: string; data: ListData | BoardData} | null>(() => {
+        const cached = cache.get(queryKey);
+        return cached ? {key: queryKey, data: cached} : null;
     });
-    const [uniqueAssignees, setUniqueAssignees] = useState<any[]>([]);
+    const [hasError, setHasError] = useState(false);
+    const [loadingColumn, setLoadingColumn] = useState<Status | null>(null);
+    const [dragged, setDragged] = useState<Post | null>(null);
+    const [dropTarget, setDropTarget] = useState<Status | null>(null);
+    const latestRequest = useRef(0);
 
-    const debouncedSearchQuery = useDebounce(searchQuery, 300);
+    const list = !isBoard && result?.data && 'posts' in result.data ? result.data : null;
+    const board = isBoard && result?.data && 'columns' in result.data ? result.data : null;
+    const isStale = !!result && result.key !== queryKey;
+    const canCreate = isAuthenticated && (user?.is_admin || memberProjectIds.includes(project.id) || !project.disable_issue_creation);
 
-    const loadPosts = useCallback(async (page: number = 1, resetPage: boolean = false, silent: boolean = false) => {
-        if (viewMode === 'kanban') {
-            return loadKanbanData(undefined, undefined, silent);
-        }
+    useEffect(() => {
+        if (debouncedSearch !== filters.q) setFilters({q: debouncedSearch});
+    }, [debouncedSearch]);
 
-        if (!silent) {
-            setIsLoading(true);
-        }
+    const commonParams = {
+        search: filters.q || undefined,
+        priority: or(filters.priority),
+        issue_type: or(filters.type),
+        assignee_id: or(filters.assignee),
+    };
+
+    const load = useCallback(async () => {
+        const request = ++latestRequest.current;
+        setHasError(false);
         try {
-            const params: any = {
-                page: resetPage ? 1 : page,
-                limit: 25,
-                status: filterType === 'all' ? undefined : filterType,
-                search: debouncedSearchQuery || undefined,
-                priority: priorityFilter === 'all' ? undefined : priorityFilter,
-                issue_type: typeFilter === 'all' ? undefined : typeFilter,
-                assignee_id: assigneeFilter === 'all' ? undefined : assigneeFilter,
-                sort: sortBy,
-                order: sortOrder,
-                view_mode: 'list',
-            };
-
-            const response = await postsApi.getAll(project.id, params);
-            setPosts(response.posts);
-            setPagination(response.pagination);
-
-            if (resetPage) {
-                setCurrentPage(1);
-            } else {
-                setCurrentPage(page);
-            }
-        } catch (error) {
-            console.error('Failed to load posts:', error);
-            setPosts([]);
-        } finally {
-            if (!silent) {
-                setIsLoading(false);
-            }
-        }
-    }, [project.id, filterType, debouncedSearchQuery, priorityFilter, typeFilter, assigneeFilter, sortBy, sortOrder, viewMode]);
-
-    const loadKanbanData = useCallback(async (columnToUpdate?: string, page?: number, silent: boolean = false) => {
-        if (columnToUpdate) {
-            setLoadingColumns(prev => new Set(prev).add(columnToUpdate));
-        } else if (!silent) {
-            setIsLoading(true);
-        }
-
-        try {
-            const params: any = {
-                search: debouncedSearchQuery || undefined,
-                priority: priorityFilter === 'all' ? undefined : priorityFilter,
-                issue_type: typeFilter === 'all' ? undefined : typeFilter,
-                assignee_id: assigneeFilter === 'all' ? undefined : assigneeFilter,
-                column_page: columnToUpdate ? (page || columnPages[columnToUpdate as keyof typeof columnPages]) : 1,
-                column_limit: 20,
-            };
-
-            const response = await postsApi.getKanban(project.id, params);
-
-            if (columnToUpdate && page && page > 1) {
-                setKanbanData((prev: any) => {
-                    if (!prev) return response;
-
-                    return {
-                        ...response,
-                        columns: {
-                            ...prev.columns,
-                            [columnToUpdate]: {
-                                ...response.columns[columnToUpdate as keyof typeof response.columns],
-                                posts: [
-                                    ...prev.columns[columnToUpdate].posts,
-                                    ...response.columns[columnToUpdate as keyof typeof response.columns].posts
-                                ]
-                            }
-                        }
-                    };
+            const data = isBoard
+                ? await postsApi.getKanban(project.id, {...commonParams, column_page: 1, column_limit: COLUMN_SIZE})
+                : await postsApi.getAll(project.id, {
+                    ...commonParams,
+                    page: Number(filters.page),
+                    limit: PAGE_SIZE,
+                    status: or(filters.status),
+                    sort: filters.sort,
+                    order: filters.order as 'ASC' | 'DESC',
                 });
-                setColumnPages(prev => ({
-                    ...prev,
-                    [columnToUpdate]: page
-                }));
-            } else {
-                setKanbanData(response);
-                if (!silent) {
-                    setColumnPages({'Open': 1, 'In Progress': 1, 'Closed': 1});
-                }
-            }
+            if (request !== latestRequest.current) return;
+            remember(queryKey, data);
+            setResult({key: queryKey, data});
         } catch (error) {
-            console.error('Failed to load kanban data:', error);
-            setKanbanData(null);
-        } finally {
-            if (columnToUpdate) {
-                setLoadingColumns(prev => {
-                    const newSet = new Set(prev);
-                    newSet.delete(columnToUpdate);
-                    return newSet;
-                });
-            } else if (!silent) {
-                setIsLoading(false);
-            }
+            if (request !== latestRequest.current) return;
+            console.error('Failed to load issues:', error);
+            setHasError(true);
         }
-    }, [project.id, debouncedSearchQuery, priorityFilter, typeFilter, assigneeFilter, columnPages]);
+    }, [queryKey]);
 
-    const loadUniqueAssignees = useCallback(async () => {
-        try {
-            const response = await postsApi.getAll(project.id, {
-                limit: 1000,
-                view_mode: 'list'
-            });
+    useEffect(() => {
+        load();
+    }, [load]);
 
-            const assignees = response.posts
-                .filter(post => post.assignee)
-                .map(post => post.assignee!)
-                .filter((assignee, index, self) =>
-                    index === self.findIndex(a => a.id === assignee.id)
-                );
-
-            setUniqueAssignees(assignees);
-        } catch (error) {
+    useEffect(() => {
+        postsApi.getAssignees(project.id).then(setAssignees).catch((error) => {
             console.error('Failed to load assignees:', error);
-        }
-    }, [project.id]);
-
-    useEffect(() => {
-        loadPosts(1, true);
-    }, [filterType, debouncedSearchQuery, priorityFilter, typeFilter, assigneeFilter, sortBy, sortOrder, viewMode]);
-
-    useEffect(() => {
-        loadUniqueAssignees();
-    }, [loadUniqueAssignees]);
-
-    const handleDragStart = (e: React.DragEvent, postId: number) => {
-        setDraggedPost(postId);
-        e.dataTransfer.effectAllowed = "move";
-    };
-
-    const handleDragEnd = () => {
-        setDraggedPost(null);
-        setDragOverColumn(null);
-    };
-
-    const handleDragOver = (e: React.DragEvent, columnStatus: 'Open' | 'In Progress' | 'Closed') => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        setDragOverColumn(columnStatus);
-    };
-
-    const handleDragLeave = (e: React.DragEvent) => {
-        e.preventDefault();
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-            setDragOverColumn(null);
-        }
-    };
-
-    const handleDrop = async (e: React.DragEvent, newStatus: 'Open' | 'In Progress' | 'Closed') => {
-        e.preventDefault();
-        if (draggedPost) {
-            await onStatusChange(draggedPost, newStatus);
-            setDraggedPost(null);
-            setDragOverColumn(null);
-            if (viewMode === 'kanban') {
-                loadKanbanData(undefined, undefined, true);
-            } else {
-                loadPosts(currentPage, true);
-            }
-        }
-    };
-
-    const clearFilters = () => {
-        setSearchQuery('');
-        setPriorityFilter('all');
-        setTypeFilter('all');
-        setAssigneeFilter('all');
-        setSortBy('created_at');
-        setSortOrder('DESC');
-    };
-
-    const hasActiveFilters = searchQuery || priorityFilter !== 'all' || typeFilter !== 'all' || assigneeFilter !== 'all' || sortBy !== 'created_at' || sortOrder !== 'DESC';
-
-    const handlePageChange = (page: number) => {
-        loadPosts(page);
-    };
-
-    const handleLoadMoreInColumn = (columnStatus: string) => {
-        const nextPage = columnPages[columnStatus as keyof typeof columnPages] + 1;
-
-        const columnElement = document.querySelector(`[data-column="${columnStatus}"]`);
-        const scrollTop = columnElement?.scrollTop || 0;
-
-        loadKanbanData(columnStatus, nextPage).then(() => {
-            setTimeout(() => {
-                if (columnElement) {
-                    columnElement.scrollTop = scrollTop;
-                }
-            }, 50);
         });
-    };
+    }, [project.id, sessionId]);
 
-    const getStatusIcon = (status: string) => {
-        switch (status) {
-            case 'Open':
-                return <Circle className="h-4 w-4 text-red-400"/>;
-            case 'In Progress':
-                return <Clock className="h-4 w-4 text-orange-400"/>;
-            case 'Closed':
-                return <CheckCircle className="h-4 w-4 text-green-400"/>;
-            default:
-                return <Circle className="h-4 w-4 text-gray-400"/>;
+    const totalPages = list?.pagination?.totalPages ?? 0;
+    useEffect(() => {
+        if (!isStale && totalPages > 0 && Number(filters.page) > totalPages) setFilters({page: String(totalPages)});
+    }, [isStale, totalPages, filters.page, setFilters]);
+
+    const changeData = useCallback((change: (data: ListData | BoardData) => ListData | BoardData) => {
+        setResult((current) => {
+            if (!current) return current;
+            const data = change(current.data);
+            remember(current.key, data);
+            return {...current, data};
+        });
+    }, []);
+
+    const updatePost = useCallback((postId: number, change: (post: Post) => Post) => {
+        const apply = (posts: Post[]) => posts.map((post) => post.id === postId ? change(post) : post);
+        changeData((data) => {
+            if ('posts' in data) return {...data, posts: apply(data.posts)};
+            const columns = {...data.columns};
+            for (const status of STATUSES) {
+                columns[status] = {...columns[status], posts: apply(columns[status].posts)} as never;
+            }
+            return {...data, columns};
+        });
+    }, [changeData]);
+
+    const vote = useVote(updatePost);
+
+    const movePost = (post: Post, to: Status) => changeData((data) => {
+        if ('posts' in data) return data;
+        const columns = {...data.columns};
+        for (const status of STATUSES) {
+            const column = columns[status];
+            const without = column.posts.filter((p) => p.id !== post.id);
+            const had = without.length < column.posts.length ? 1 : 0;
+            const gets = status === to ? 1 : 0;
+            columns[status] = {
+                ...column,
+                posts: gets ? [{...post, status: to}, ...without] : without,
+                total: column.total - had + gets,
+            } as never;
+        }
+        return {...data, columns};
+    });
+
+    const handleDrop = async (to: Status) => {
+        const post = dragged;
+        setDragged(null);
+        setDropTarget(null);
+        if (!post || post.status === to) return;
+
+        movePost(post, to);
+        try {
+            await postsApi.update(project.id, post.id, {status: to});
+        } catch (error) {
+            movePost({...post, status: to}, post.status);
+            toast(error instanceof Error ? error.message : 'The status could not be changed', {variant: 'destructive'});
         }
     };
 
-    const kanbanColumns = [
-        {id: 'open', title: 'Open', status: 'Open' as const},
-        {id: 'in-progress', title: 'In Progress', status: 'In Progress' as const},
-        {id: 'closed', title: 'Closed', status: 'Closed' as const},
-    ];
-
-    const getPostsByStatus = (status: string) => {
-        if (viewMode === 'kanban' && kanbanData) {
-            return kanbanData.columns[status]?.posts || [];
+    const loadMore = async (status: Status) => {
+        if (!board) return;
+        setLoadingColumn(status);
+        const shown = board.columns[status].posts;
+        try {
+            const next = await postsApi.getKanban(project.id, {
+                ...commonParams,
+                column_page: Math.floor(shown.length / COLUMN_SIZE) + 1,
+                column_limit: COLUMN_SIZE,
+            });
+            changeData((data) => {
+                if ('posts' in data) return data;
+                const current = data.columns[status].posts;
+                const ids = new Set(current.map((post) => post.id));
+                return {
+                    ...data,
+                    columns: {
+                        ...data.columns,
+                        [status]: {
+                            ...next.columns[status],
+                            posts: [...current, ...next.columns[status].posts.filter((post) => !ids.has(post.id))],
+                        },
+                    },
+                };
+            });
+        } catch {
+            toast('More issues could not be loaded', {variant: 'destructive'});
+        } finally {
+            setLoadingColumn(null);
         }
-        return posts.filter(post => post.status === status);
     };
 
-    const getColumnInfo = (status: string) => {
-        if (viewMode === 'kanban' && kanbanData) {
-            return kanbanData.columns[status] || {total: 0, hasMore: false};
-        }
-        return {total: posts.filter(post => post.status === status).length, hasMore: false};
-    };
+    const total = board
+        ? STATUSES.reduce((sum, status) => sum + board.columns[status].total, 0)
+        : list?.pagination?.total;
+    const isEmpty = total === 0;
+    const isFiltered = hasActiveFilters || (!isBoard && filters.status !== 'all');
 
-    const renderPagination = () => {
-        if (!pagination || viewMode !== 'list') return null;
-
-        const {page, totalPages, hasNext, hasPrev} = pagination;
-
-        return (
-            <div className="flex items-center justify-between px-2 py-3 mt-6">
-                <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-                    <span>
-                        Page {page} of {totalPages} ({pagination.total} total issues)
-                    </span>
-                </div>
-                <div className="flex items-center space-x-1">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handlePageChange(1)}
-                        disabled={!hasPrev || isLoading}
-                    >
-                        <ChevronsLeft className="h-4 w-4"/>
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handlePageChange(page - 1)}
-                        disabled={!hasPrev || isLoading}
-                    >
-                        <ChevronLeft className="h-4 w-4"/>
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handlePageChange(page + 1)}
-                        disabled={!hasNext || isLoading}
-                    >
-                        <ChevronRight className="h-4 w-4"/>
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handlePageChange(totalPages)}
-                        disabled={!hasNext || isLoading}
-                    >
-                        <ChevronsRight className="h-4 w-4"/>
-                    </Button>
-                </div>
-            </div>
-        );
+    const resetAll = () => {
+        setSearchInput('');
+        clearFilters();
     };
 
     return (
-        <main className="container py-6 px-4">
-            <div className="mb-6">
-                <div className="flex items-center space-x-3 mb-2">
-                    <ProjectLogo project={project} size="sm"/>
-                    <h1 className="text-2xl font-bold text-foreground">{project.name}</h1>
+        <main className="container py-6">
+            <div className="mb-6 flex items-start gap-3">
+                <ProjectLogo project={project} size="md"/>
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold break-words">{project.name}</h1>
+                    <p className="text-sm text-muted-foreground">{project.description}</p>
                 </div>
-                <p className="text-muted-foreground">{project.description}</p>
             </div>
 
-            <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold text-foreground">
-                    Issues ({
-                    viewMode === 'kanban' && kanbanData
-                        ? kanbanData.columns['Open'].total + kanbanData.columns['In Progress'].total + kanbanData.columns['Closed'].total
-                        : pagination?.total || posts.length
-                })
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold tabular-nums">
+                    Issues {total !== undefined && `(${total})`}
                 </h2>
-                {viewMode === 'list' && (
-                    <div className="flex items-center space-x-1">
-                        <Button
-                            variant={filterType === "all" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => onFilterChange("all")}
-                            className={
-                                filterType === "all"
-                                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                                    : "border-border text-muted-foreground hover:bg-accent hover:border-accent-foreground bg-transparent"
-                            }
-                        >
-                            All
-                        </Button>
-                        <Button
-                            variant={filterType === "open" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => onFilterChange("open")}
-                            className={
-                                filterType === "open"
-                                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                                    : "border-border text-muted-foreground hover:bg-accent hover:border-accent-foreground bg-transparent"
-                            }
-                        >
-                            Open
-                        </Button>
-                        <Button
-                            variant={filterType === "in progress" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => onFilterChange("in progress")}
-                            className={
-                                filterType === "in progress"
-                                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                                    : "border-border text-muted-foreground hover:bg-accent hover:border-accent-foreground bg-transparent"
-                            }
-                        >
-                            In Progress
-                        </Button>
-                        <Button
-                            variant={filterType === "closed" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => onFilterChange("closed")}
-                            className={
-                                filterType === "closed"
-                                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                                    : "border-border text-muted-foreground hover:bg-accent hover:border-accent-foreground bg-transparent"
-                            }
-                        >
-                            Closed
-                        </Button>
-                    </div>
-                )}
+                <div className="flex max-w-full flex-wrap items-center gap-2">
+                    {!isBoard && (
+                        <SegmentedControl
+                            label="Status"
+                            value={filters.status}
+                            onChange={(status) => setFilters({status})}
+                            options={STATUS_FILTERS}
+                            className="max-w-full overflow-x-auto"
+                        />
+                    )}
+                    <SegmentedControl
+                        label="View"
+                        tone="subtle"
+                        value={viewMode}
+                        onChange={setViewMode}
+                        options={[
+                            {value: 'list', label: 'List', icon: <List/>},
+                            {value: 'kanban', label: 'Kanban', icon: <Columns3/>},
+                        ]}
+                    />
+                </div>
             </div>
 
-            <div className="mb-6 space-y-4">
-                <div className="flex items-center space-x-4">
-                    <div className="flex-1 relative">
-                        <Search
-                            className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4"/>
-                        <Input
-                            placeholder="Search issues by title, description, or labels..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="pl-10 bg-background border-border"
-                        />
-                        {searchQuery && (
+            <div className="mb-5 flex flex-col gap-2 lg:flex-row">
+                <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
+                    <Input
+                        type="search"
+                        aria-label="Search issues"
+                        placeholder="Search title, description or labels"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        className="px-9 [&::-webkit-search-cancel-button]:hidden"
+                    />
+                    {searchInput && (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setSearchInput('')}
+                            aria-label="Clear search"
+                            className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground"
+                        >
+                            <X/>
+                        </Button>
+                    )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    <FilterSelect label="Priority" value={filters.priority} onChange={(priority) => setFilters({priority})} options={[
+                        ['all', 'All priorities'], ['Critical', 'Critical'], ['High', 'High'], ['Medium', 'Medium'], ['Low', 'Low'],
+                    ]}/>
+                    <FilterSelect label="Type" value={filters.type} onChange={(type) => setFilters({type})} options={[
+                        ['all', 'All types'], ['Bug', 'Bugs'], ['Feature', 'Features'],
+                    ]}/>
+                    <FilterSelect label="Assignee" value={filters.assignee} onChange={(assignee) => setFilters({assignee})} options={[
+                        ['all', 'All assignees'], ['unassigned', 'Unassigned'], ...assignees.map((a) => [String(a.id), a.username]),
+                    ]}/>
+                    {!isBoard && (
+                        <div className="flex">
+                            <FilterSelect
+                                label="Sort by"
+                                value={filters.sort}
+                                onChange={(sort) => setFilters({sort})}
+                                options={SORT_OPTIONS}
+                                className="rounded-r-none border-r-0"
+                            />
                             <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setSearchQuery('')}
-                                className="absolute right-1 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                                variant="outline"
+                                size="icon"
+                                onClick={() => setFilters({order: filters.order === 'DESC' ? 'ASC' : 'DESC'})}
+                                aria-label={filters.order === 'DESC' ? 'Descending, switch to ascending' : 'Ascending, switch to descending'}
+                                title={filters.order === 'DESC' ? 'Descending' : 'Ascending'}
+                                className="shrink-0 rounded-l-none"
                             >
-                                <X className="h-3 w-3"/>
+                                {filters.order === 'DESC' ? <ArrowDownWideNarrow/> : <ArrowUpNarrowWide/>}
+                            </Button>
+                        </div>
+                    )}
+                    {hasActiveFilters && (
+                        <Button variant="ghost" onClick={resetAll} className="text-muted-foreground">
+                            <X/>
+                            Clear filters
+                        </Button>
+                    )}
+                </div>
+            </div>
+
+            {hasError && !result ? (
+                <ErrorState title="Issues could not be loaded" onRetry={load}/>
+            ) : !list && !board ? (
+                <ListSkeleton/>
+            ) : isEmpty ? (
+                isFiltered ? (
+                    <EmptyState
+                        icon={<SearchX/>}
+                        title="No matching issues"
+                        description="Try other search terms or fewer filters."
+                        action={(
+                            <Button variant="outline" onClick={() => {
+                                setSearchInput('');
+                                setFilters({status: 'all', q: '', priority: 'all', type: 'all', assignee: 'all'});
+                            }}>
+                                Show all issues
                             </Button>
                         )}
-                    </div>
-                    {hasActiveFilters && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={clearFilters}
-                            className="border-border text-muted-foreground hover:bg-accent"
-                        >
-                            <X className="h-3 w-3 mr-1"/>
-                            Clear Filters
-                        </Button>
-                    )}
-                </div>
-
-                <div className="flex items-center space-x-3 flex-wrap gap-2">
-                    <div className="flex items-center space-x-2">
-                        <Filter className="h-4 w-4 text-muted-foreground"/>
-                        <span className="text-sm text-muted-foreground">Filters:</span>
-                    </div>
-
-                    <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                        <SelectTrigger className="w-[120px] h-8 bg-background border-border">
-                            <SelectValue placeholder="Priority"/>
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All Priorities</SelectItem>
-                            <SelectItem value="Low">Low</SelectItem>
-                            <SelectItem value="Medium">Medium</SelectItem>
-                            <SelectItem value="High">High</SelectItem>
-                            <SelectItem value="Critical">Critical</SelectItem>
-                        </SelectContent>
-                    </Select>
-
-                    <Select value={typeFilter} onValueChange={setTypeFilter}>
-                        <SelectTrigger className="w-[110px] h-8 bg-background border-border">
-                            <SelectValue placeholder="Type"/>
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All Types</SelectItem>
-                            <SelectItem value="Bug">Bug</SelectItem>
-                            <SelectItem value="Feature">Feature</SelectItem>
-                        </SelectContent>
-                    </Select>
-
-                    <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-                        <SelectTrigger className="w-[130px] h-8 bg-background border-border">
-                            <SelectValue placeholder="Assignee"/>
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All Assignees</SelectItem>
-                            <SelectItem value="unassigned">Unassigned</SelectItem>
-                            {uniqueAssignees.map((assignee) => (
-                                <SelectItem key={assignee.id} value={assignee.id.toString()}>
-                                    {assignee.username}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-
-                    {viewMode === 'list' && (
+                    />
+                ) : (
+                    <EmptyState
+                        icon={<Inbox/>}
+                        title="No issues yet"
+                        description="Found a bug or have an idea? The first report starts here."
+                        action={canCreate && (
+                            <Button asChild>
+                                <Link to={`/projects/${project.id}/create-issue`}><Plus/>Create issue</Link>
+                            </Button>
+                        )}
+                    />
+                )
+            ) : (
+                <div className={cn('transition-opacity duration-200', isStale && 'opacity-50')} aria-busy={isStale}>
+                    {list && (
                         <>
-                            <Select value={sortBy} onValueChange={setSortBy}>
-                                <SelectTrigger className="w-[120px] h-8 bg-background border-border">
-                                    <SelectValue placeholder="Sort by"/>
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="created_at">Created</SelectItem>
-                                    <SelectItem value="updated_at">Updated</SelectItem>
-                                    <SelectItem value="title">Title</SelectItem>
-                                    <SelectItem value="vote_count">Votes</SelectItem>
-                                    <SelectItem value="priority">Priority</SelectItem>
-                                    <SelectItem value="due_date">Due Date</SelectItem>
-                                </SelectContent>
-                            </Select>
-
-                            <Select value={sortOrder}
-                                    onValueChange={(value: string) => setSortOrder(value as 'ASC' | 'DESC')}>
-                                <SelectTrigger className="w-[90px] h-8 bg-background border-border">
-                                    <SelectValue placeholder="Order"/>
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="DESC">Desc</SelectItem>
-                                    <SelectItem value="ASC">Asc</SelectItem>
-                                </SelectContent>
-                            </Select>
+                            <div key={result!.key} className="space-y-2">
+                                {list.posts.map((post, index) => (
+                                    <FadeIn key={post.id} index={index}>
+                                        <IssueRow post={post} onVote={vote}/>
+                                    </FadeIn>
+                                ))}
+                            </div>
+                            {list.pagination && (
+                                <Pagination
+                                    className="mt-6"
+                                    page={list.pagination.page}
+                                    totalPages={list.pagination.totalPages}
+                                    total={list.pagination.total}
+                                    pageSize={list.pagination.limit}
+                                    itemName="issues"
+                                    onPageChange={(page) => setFilters({page: String(page)})}
+                                />
+                            )}
                         </>
                     )}
-                </div>
-            </div>
 
-            {isLoading && (
-                <div className="flex items-center justify-center py-8">
-                    <Loader2 className="h-8 w-8 animate-spin"/>
-                    <span className="ml-2 text-muted-foreground">Loading issues...</span>
-                </div>
-            )}
-
-            {!isLoading && viewMode === "list" && (
-                <div className="space-y-2">
-                    {posts.map((post) => (
-                        <Card
-                            key={post.id}
-                            className="hover:shadow-lg transition-shadow bg-card border-border hover:border-accent backdrop-blur-sm hover:bg-accent/5 cursor-pointer py-0"
-                            onClick={() => onIssueClick(post.id)}
-                        >
-                            <CardContent className="p-3">
-                                <div className="flex items-center space-x-3">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={votingPosts.has(post.id)}
-                                        className="flex-col h-auto p-1.5 min-w-[50px] text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer"
-                                        onClick={async (e) => {
-                                            e.stopPropagation();
-                                            await onUpvote(post.id);
-                                            loadPosts(currentPage, true);
-                                        }}
-                                    >
-                                        {votingPosts.has(post.id) ? (
-                                            <Loader2 className="h-3.5 w-3.5 mb-0.5 animate-spin"/>
-                                        ) : (
-                                            <ArrowUpFromLine className="h-3.5 w-3.5 mb-0.5"/>
-                                        )}
-                                        <span className="text-xs font-medium">{post.vote_count || 0}</span>
-                                    </Button>
-
-                                    <div className="flex items-center space-x-2">
-                                        {getStatusIcon(post.status)}
-                                        <PriorityBadge priority={post.priority || 'Medium'} size="sm"/>
-                                        <IssueTypeBadge issueType={post.issue_type || 'Bug'} size="sm"/>
-                                        {post.is_private && (
-                                            <div title="Private Issue">
-                                                <Lock className="h-3 w-3 text-orange-400"/>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="flex-1 min-w-0">
-                                        <h3 className="font-medium text-sm leading-tight mb-1 text-card-foreground">{post.title}</h3>
-                                        <div className="flex items-center space-x-2 text-xs text-muted-foreground mb-2">
-                                            <Avatar className="h-4 w-4">
-                                                <AvatarImage src={post.author?.profile_picture || undefined}
-                                                             alt={post.author?.username || 'User'}/>
-                                                <AvatarFallback
-                                                    className="text-[10px] bg-secondary text-secondary-foreground">
-                                                    {post.author?.username?.charAt(0).toUpperCase() || 'U'}
-                                                </AvatarFallback>
-                                            </Avatar>
-                                            <span>{post.author?.username || 'Unknown'}</span>
-                                            <span>•</span>
-                                            <span>{new Date(post.created_at).toLocaleDateString()}</span>
-                                        </div>
-                                        <div className="flex items-center space-x-4 text-xs text-muted-foreground">
-                                            {post.assignee && (
-                                                <div className="flex items-center space-x-1">
-                                                    <Avatar className="h-3 w-3">
-                                                        <AvatarImage src={post.assignee?.profile_picture || undefined}
-                                                                     alt={post.assignee?.username || 'User'}/>
-                                                        <AvatarFallback
-                                                            className="text-[8px] bg-secondary text-secondary-foreground">
-                                                            {post.assignee?.username?.charAt(0).toUpperCase() || 'U'}
-                                                        </AvatarFallback>
-                                                    </Avatar>
-                                                    <span>{post.assignee.username}</span>
-                                                </div>
-                                            )}
-                                            {post.story_points && (
-                                                <div className="flex items-center space-x-1">
-                                                    <Target className="h-3 w-3"/>
-                                                    <span>{post.story_points} pts</span>
-                                                </div>
-                                            )}
-                                            {post.due_date && (
-                                                <div className="flex items-center space-x-1">
-                                                    <Calendar className="h-3 w-3"/>
-                                                    <span>{new Date(post.due_date).toLocaleDateString()}</span>
-                                                </div>
-                                            )}
-                                            {(post.sub_issue_count ?? 0) > 0 && (
-                                                <div className="flex items-center space-x-1">
-                                                    <GitBranch className="h-3 w-3"/>
-                                                    <span>{post.sub_issues_closed_count || 0}/{post.sub_issue_count} sub-issues</span>
-                                                </div>
+                    {board && (
+                        <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
+                            {STATUSES.map((status) => {
+                                const column = board.columns[status];
+                                return (
+                                    <section key={status} aria-label={status} className="w-[85vw] shrink-0 snap-center md:w-auto md:min-w-0">
+                                        <div className="mb-3 flex items-center gap-2">
+                                            <StatusIcon status={status}/>
+                                            <h3 className="font-semibold">{status}</h3>
+                                            <Badge variant="secondary" className="tabular-nums">{column.total}</Badge>
+                                            {'note' in column && column.note && (
+                                                <span className="text-xs text-muted-foreground" title={column.note}>last 30 days</span>
                                             )}
                                         </div>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
-
-                    {renderPagination()}
-                </div>
-            )}
-
-            {!isLoading && viewMode === "kanban" && (
-                <>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {kanbanColumns.map((column) => {
-                            const columnInfo = getColumnInfo(column.status);
-                            const columnPosts = getPostsByStatus(column.status);
-
-                            return (
-                                <div key={column.id} className="space-y-3">
-                                    <div className="flex items-center space-x-2 mb-4">
-                                        {getStatusIcon(column.status)}
-                                        <h3 className="font-semibold text-foreground">{column.title}</h3>
-                                        <Badge variant="secondary"
-                                               className="bg-secondary text-secondary-foreground border-border">
-                                            {columnInfo.total}
-                                        </Badge>
-                                        {column.status === 'Closed' && kanbanData?.columns['Closed'].note && (
-                                            <span className="text-xs text-muted-foreground">
-                                                (showing {kanbanData.columns['Closed'].totalShowing})
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div
-                                        data-column={column.status}
-                                        className={`space-y-3 min-h-[400px] max-h-[70vh] bg-muted/30 rounded-lg p-4 border-2 transition-colors backdrop-blur-sm overflow-y-auto custom-scrollbar ${
-                                            dragOverColumn === column.status
-                                                ? "border-primary/60 bg-primary/10"
-                                                : "border-border border-dashed"
-                                        }`}
-                                        onDragOver={(e) => handleDragOver(e, column.status)}
-                                        onDragLeave={(e) => handleDragLeave(e)}
-                                        onDrop={(e) => handleDrop(e, column.status)}
-                                    >
-                                        {columnPosts.map((post: Post) => (
-                                            <Card
-                                                key={post.id}
-                                                className={`cursor-move transition-shadow bg-card border-border hover:border-accent backdrop-blur-sm hover:bg-accent/5 py-0 hover:shadow-lg ${
-                                                    draggedPost === post.id ? "opacity-50 rotate-2 scale-105" : ""
-                                                }`}
-                                                draggable
-                                                onDragStart={(e) => handleDragStart(e, post.id)}
-                                                onDragEnd={handleDragEnd}
-                                                onClick={() => onIssueClick(post.id)}
-                                            >
-                                                <CardContent className="p-3">
-                                                    <div className="space-y-2">
-                                                        <div className="flex items-start justify-between">
-                                                            <h4 className="font-medium text-sm leading-tight text-card-foreground pr-2">{post.title}</h4>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                disabled={votingPosts.has(post.id)}
-                                                                className="flex-col h-auto p-1 min-w-[40px] text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer"
-                                                                onClick={async (e) => {
-                                                                    e.stopPropagation();
-                                                                    await onUpvote(post.id);
-                                                                    loadKanbanData(undefined, undefined, true);
-                                                                }}
-                                                            >
-                                                                {votingPosts.has(post.id) ? (
-                                                                    <Loader2 className="h-3 w-3 mb-0.5 animate-spin"/>
-                                                                ) : (
-                                                                    <ArrowUpFromLine className="h-3 w-3 mb-0.5"/>
-                                                                )}
-                                                                <span
-                                                                    className="text-xs font-medium">{post.vote_count || 0}</span>
-                                                            </Button>
-                                                        </div>
-
-                                                        <div className="flex items-center justify-between">
-                                                            <div className="flex items-center space-x-2">
-                                                                <PriorityBadge priority={post.priority || 'Medium'}
-                                                                               size="sm"/>
-                                                                <IssueTypeBadge issueType={post.issue_type || 'Bug'}
-                                                                                size="sm"/>
-                                                                {post.is_private && (
-                                                                    <div title="Private Issue">
-                                                                        <Lock className="h-3 w-3 text-orange-400"/>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                            <div
-                                                                className="flex items-center space-x-1 text-xs text-muted-foreground">
-                                                                <Avatar className="h-3 w-3">
-                                                                    <AvatarImage
-                                                                        src={post.author?.profile_picture || undefined}
-                                                                        alt={post.author?.username || 'User'}/>
-                                                                    <AvatarFallback
-                                                                        className="text-[8px] bg-secondary text-secondary-foreground">
-                                                                        {post.author?.username?.charAt(0).toUpperCase() || 'U'}
-                                                                    </AvatarFallback>
-                                                                </Avatar>
-                                                                <span
-                                                                    className="truncate max-w-[80px]">{post.author?.username || 'Unknown'}</span>
-                                                            </div>
-                                                        </div>
-
-                                                        {(post.assignee || post.story_points || post.due_date || (post.sub_issue_count ?? 0) > 0) && (
-                                                            <div
-                                                                className="flex items-center justify-between text-xs text-muted-foreground pt-2 border-t border-border/50">
-                                                                <div className="flex items-center space-x-2">
-                                                                    {post.assignee && (
-                                                                        <div className="flex items-center space-x-1">
-                                                                            <User className="h-3 w-3"/>
-                                                                            <span
-                                                                                className="truncate max-w-[60px]">{post.assignee.username}</span>
-                                                                        </div>
-                                                                    )}
-                                                                    {post.story_points && (
-                                                                        <div className="flex items-center space-x-1">
-                                                                            <Target className="h-3 w-3"/>
-                                                                            <span>{post.story_points}</span>
-                                                                        </div>
-                                                                    )}
-                                                                    {(post.sub_issue_count ?? 0) > 0 && (
-                                                                        <div className="flex items-center space-x-1">
-                                                                            <GitBranch className="h-3 w-3"/>
-                                                                            <span
-                                                                                className="text-[10px]">{post.sub_issues_closed_count || 0}/{post.sub_issue_count}</span>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                                {post.due_date && (
-                                                                    <div className="flex items-center space-x-1">
-                                                                        <Calendar className="h-3 w-3"/>
-                                                                        <span>{new Date(post.due_date).toLocaleDateString()}</span>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </CardContent>
-                                            </Card>
-                                        ))}
-
-                                        {columnInfo.hasMore && (
-                                            <div className="flex flex-col items-center pt-2 space-y-2">
-                                                {loadingColumns.has(column.status) && (
-                                                    <div
-                                                        className="flex items-center space-x-2 text-xs text-muted-foreground">
-                                                        <Loader2 className="h-3 w-3 animate-spin"/>
-                                                        <span>Loading more...</span>
-                                                    </div>
-                                                )}
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
-                                                    onClick={() => handleLoadMoreInColumn(column.status)}
-                                                    disabled={loadingColumns.has(column.status)}
-                                                    className="text-xs w-full"
+                                        <div
+                                            onDragOver={(e) => {
+                                                if (!dragged) return;
+                                                e.preventDefault();
+                                                e.dataTransfer.dropEffect = 'move';
+                                                setDropTarget(status);
+                                            }}
+                                            onDragLeave={(e) => {
+                                                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget(null);
+                                            }}
+                                            onDrop={(e) => {
+                                                e.preventDefault();
+                                                handleDrop(status);
+                                            }}
+                                            className={cn(
+                                                'max-h-[70vh] min-h-48 space-y-2 overflow-y-auto rounded-xl border p-2 transition-colors md:min-h-96',
+                                                dropTarget === status && dragged?.status !== status
+                                                    ? 'border-primary/60 bg-primary/10'
+                                                    : 'border-border bg-muted/30'
+                                            )}
+                                        >
+                                            {column.posts.map((post) => (
+                                                <m.div
+                                                    key={post.id}
+                                                    layout="position"
+                                                    layoutId={`issue-${post.id}`}
+                                                    initial={{opacity: 0}}
+                                                    animate={{opacity: dragged?.id === post.id ? 0.4 : 1}}
                                                 >
-                                                    Load More ({columnInfo.total - columnPosts.length} remaining)
+                                                    <div
+                                                        draggable={post.can_change_status}
+                                                        onDragStart={(e) => {
+                                                            e.dataTransfer.effectAllowed = 'move';
+                                                            setDragged(post);
+                                                        }}
+                                                        onDragEnd={() => {
+                                                            setDragged(null);
+                                                            setDropTarget(null);
+                                                        }}
+                                                        className={cn(post.can_change_status && 'cursor-grab active:cursor-grabbing')}
+                                                    >
+                                                        <IssueBoardCard post={post} onVote={vote}/>
+                                                    </div>
+                                                </m.div>
+                                            ))}
+                                            {column.posts.length === 0 && (
+                                                <p className="py-8 text-center text-sm text-muted-foreground">Nothing here</p>
+                                            )}
+                                            {column.hasMore && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => loadMore(status)}
+                                                    disabled={loadingColumn === status}
+                                                    className="w-full"
+                                                >
+                                                    {loadingColumn === status && <Loader2 className="animate-spin"/>}
+                                                    Load more
                                                 </Button>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </>
+                                            )}
+                                        </div>
+                                    </section>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
             )}
         </main>
     );
+};
+
+interface FilterSelectProps {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    options: string[][];
+    className?: string;
 }
+
+const FilterSelect = ({label, value, onChange, options, className}: FilterSelectProps) => (
+    <Select value={value} onValueChange={onChange}>
+        <SelectTrigger aria-label={label} className={cn('w-full sm:w-auto sm:min-w-32', className)}>
+            <SelectValue/>
+        </SelectTrigger>
+        <SelectContent>
+            {options.map(([optionValue, text]) => <SelectItem key={optionValue} value={optionValue}>{text}</SelectItem>)}
+        </SelectContent>
+    </Select>
+);

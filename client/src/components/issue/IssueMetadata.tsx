@@ -3,6 +3,7 @@ import {Card, CardContent} from '../ui/card';
 import {Badge} from '../ui/badge';
 import {Avatar, AvatarFallback, AvatarImage} from '../ui/avatar';
 import {Separator} from '../ui/separator';
+import {formatDueDate} from '@/lib/dates';
 import type {Post} from '@/types';
 
 interface IssueMetadataProps {
@@ -63,10 +64,7 @@ export const IssueMetadata = ({issue}: IssueMetadataProps) => {
             label: 'Due Date',
             content: (
                 <span className="text-sm text-foreground font-medium">
-                    {new Date(issue.due_date).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric'
-                    })}
+                    {formatDueDate(issue.due_date)}
                 </span>
             )
         });
@@ -78,7 +76,7 @@ export const IssueMetadata = ({issue}: IssueMetadataProps) => {
             icon: <Hash className="h-3 w-3 text-muted-foreground" />,
             label: 'Labels',
             content: (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap justify-end gap-1">
                     {issue.labels.map((label) => (
                         <Badge key={label} variant="outline" className="text-xs h-4 px-1.5">
                             {label}
@@ -94,8 +92,8 @@ export const IssueMetadata = ({issue}: IssueMetadataProps) => {
     }
 
     return (
-        <Card className="bg-muted/30 border-border">
-            <CardContent className="p-3">
+        <Card className="py-0">
+            <CardContent className="p-4">
                 <div className="space-y-2">
                     {metadataItems.map((item, index) => (
                         <div key={item.type}>
@@ -106,7 +104,7 @@ export const IssueMetadata = ({issue}: IssueMetadataProps) => {
                                         {item.label}
                                     </span>
                                 </div>
-                                <div className="ml-4 flex-shrink-0">
+                                <div className="ml-4 min-w-0">
                                     {item.content}
                                 </div>
                             </div>

@@ -172,8 +172,12 @@ const getCrashReports = async (req, res) => {
             offset,
         });
 
+        const statusRows = await CrashReport.count({where: {project_id: projectId}, group: ['status']});
+        const statusCounts = Object.fromEntries(statusRows.map(row => [row.status, row.count]));
+
         res.json({
             crash_reports: crashReports,
+            status_counts: statusCounts,
             pagination: {
                 total: count,
                 page: parseInt(page),

@@ -1,10 +1,14 @@
 import {createContext, useContext, useState} from 'react';
 import type {ReactNode} from 'react';
 
+type ViewMode = 'list' | 'kanban';
+
 interface ViewModeContextType {
-    viewMode: 'list' | 'kanban';
-    setViewMode: (mode: 'list' | 'kanban') => void;
+    viewMode: ViewMode;
+    setViewMode: (mode: ViewMode) => void;
 }
+
+const STORAGE_KEY = 'issue-view-mode';
 
 const ViewModeContext = createContext<ViewModeContextType | undefined>(undefined);
 
@@ -16,12 +20,15 @@ export const useViewMode = () => {
     return context;
 };
 
-interface ViewModeProviderProps {
-    children: ReactNode;
-}
+export const ViewModeProvider = ({children}: {children: ReactNode}) => {
+    const [viewMode, setViewModeState] = useState<ViewMode>(
+        () => localStorage.getItem(STORAGE_KEY) === 'kanban' ? 'kanban' : 'list'
+    );
 
-export const ViewModeProvider = ({children}: ViewModeProviderProps) => {
-    const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+    const setViewMode = (mode: ViewMode) => {
+        localStorage.setItem(STORAGE_KEY, mode);
+        setViewModeState(mode);
+    };
 
     return (
         <ViewModeContext.Provider value={{viewMode, setViewMode}}>

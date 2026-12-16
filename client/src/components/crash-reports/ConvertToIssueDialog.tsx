@@ -143,7 +143,7 @@ export const ConvertToIssueDialog = ({
                                 onClick={() => setConvertData(prev => ({...prev, is_private: false}))}
                                 className="flex-1 h-10"
                             >
-                                <Unlock className="h-4 w-4 mr-2"/>
+                                <Unlock className="h-4 w-4"/>
                                 Public
                             </Button>
                             <Button
@@ -153,7 +153,7 @@ export const ConvertToIssueDialog = ({
                                 onClick={() => setConvertData(prev => ({...prev, is_private: true}))}
                                 className="flex-1 h-10"
                             >
-                                <Lock className="h-4 w-4 mr-2"/>
+                                <Lock className="h-4 w-4"/>
                                 Private
                             </Button>
                         </div>
@@ -220,7 +220,7 @@ export const ConvertToIssueDialog = ({
                         Cancel
                     </Button>
                     <Button onClick={handleConvert} className="bg-primary hover:bg-primary/90" size="lg">
-                        <GitBranch className="h-4 w-4 mr-2"/>
+                        <GitBranch className="h-4 w-4"/>
                         Convert to Issue
                     </Button>
                 </DialogFooter>

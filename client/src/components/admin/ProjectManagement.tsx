@@ -9,6 +9,11 @@ import {Textarea} from '../ui/textarea';
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger} from '../ui/dialog';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '../ui/dropdown-menu';
 import {ProjectLogo} from '../ui/project-logo';
+import {LabelInput} from '../ui/label-input';
+import {PageLoader} from '../ui/states';
+import {FadeIn} from '../motion';
+import {AdminPage} from './AdminPage';
+import {useProjects} from '../../contexts/ProjectsContext';
 import {CrashReportsConfigDialog} from './CrashReportsConfigDialog';
 import {useDialog} from '../../contexts/DialogContext';
 import {adminApi, projectsApi} from '@/services/api.ts';
@@ -17,7 +22,6 @@ import {
     Plus,
     Calendar,
     Users,
-    Eye,
     UserPlus,
     Trash2,
     MoreVertical,
@@ -28,20 +32,20 @@ import {
     Search,
     Check,
     Loader,
-    FolderPlus,
     Bug
 } from 'lucide-react';
 
+const EMPTY_PROJECT: CreateProjectData = {name: '', description: '', disable_issue_creation: false, suggested_labels: []};
+
 export const ProjectManagement = () => {
     const {confirm, toast} = useDialog();
-    const [projects, setProjects] = useState<Project[]>([]);
+    const {projects, isLoading: loading, refreshProjects} = useProjects();
     const [selectedProject, setSelectedProject] = useState<Project | null>(null);
     const [projectMembers, setProjectMembers] = useState<ProjectMembership[]>([]);
-    const [loading, setLoading] = useState(true);
     const [membersLoading, setMembersLoading] = useState(false);
-    const [newProject, setNewProject] = useState<CreateProjectData>({name: '', description: '', disable_issue_creation: false});
+    const [newProject, setNewProject] = useState<CreateProjectData>(EMPTY_PROJECT);
     const [editingProject, setEditingProject] = useState<Project | null>(null);
-    const [editProjectData, setEditProjectData] = useState<CreateProjectData>({name: '', description: '', disable_issue_creation: false});
+    const [editProjectData, setEditProjectData] = useState<CreateProjectData>(EMPTY_PROJECT);
     const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
     const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
     const [isAddMemberDialogOpen, setIsAddMemberDialogOpen] = useState(false);
@@ -58,22 +62,6 @@ export const ProjectManagement = () => {
     const [isSearching, setIsSearching] = useState(false);
     const [showResults, setShowResults] = useState(false);
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
-
-    useEffect(() => {
-        loadProjects();
-    }, []);
-
-    const loadProjects = async () => {
-        setLoading(true);
-        try {
-            const projectsData = await projectsApi.getAll();
-            setProjects(projectsData);
-        } catch (error) {
-            console.error('Failed to load projects:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const searchUsers = async (searchTerm: string) => {
         if (!searchTerm.trim()) {
@@ -126,7 +114,7 @@ export const ProjectManagement = () => {
                 user_id: selectedUser.id
             });
 
-            await loadProjectMembers(selectedProject);
+            await Promise.all([loadProjectMembers(selectedProject), refreshProjects()]);
 
             setSelectedUser(null);
             setUserSearchTerm('');
@@ -157,12 +145,13 @@ export const ProjectManagement = () => {
     const handleCreateProject = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
-            const project = await projectsApi.create(newProject);
-            setProjects([project, ...projects]);
-            setNewProject({name: '', description: '', disable_issue_creation: false});
+            await projectsApi.create(newProject);
+            await refreshProjects();
+            setNewProject(EMPTY_PROJECT);
             setIsCreateDialogOpen(false);
+            toast('Project created', {variant: 'success'});
         } catch (error) {
-            console.error('Failed to create project:', error);
+            toast(error instanceof Error ? error.message : 'The project could not be created', {variant: 'destructive'});
         }
     };
 
@@ -171,7 +160,8 @@ export const ProjectManagement = () => {
         setEditProjectData({
             name: project.name, 
             description: project.description,
-            disable_issue_creation: project.disable_issue_creation || false
+            disable_issue_creation: project.disable_issue_creation || false,
+            suggested_labels: project.suggested_labels || []
         });
         setIsEditDialogOpen(true);
     };
@@ -182,7 +172,7 @@ export const ProjectManagement = () => {
 
         try {
             const updatedProject = await projectsApi.update(editingProject.id, editProjectData);
-            setProjects(projects.map(p => p.id === editingProject.id ? updatedProject : p));
+            await refreshProjects();
 
             if (selectedProject?.id === editingProject.id) {
                 setSelectedProject(updatedProject);
@@ -206,7 +196,7 @@ export const ProjectManagement = () => {
         if (confirmed) {
             try {
                 await projectsApi.delete(project.id);
-                setProjects(projects.filter(p => p.id !== project.id));
+                await refreshProjects();
 
                 if (selectedProject?.id === project.id) {
                     setSelectedProject(null);
@@ -246,7 +236,7 @@ export const ProjectManagement = () => {
         setIsUploadingLogo(true);
         try {
             const updatedProject = await projectsApi.uploadLogo(logoUploadProject.id, logoFile);
-            setProjects(projects.map(p => p.id === updatedProject.id ? updatedProject : p));
+            await refreshProjects();
             if (selectedProject?.id === updatedProject.id) {
                 setSelectedProject(updatedProject);
             }
@@ -262,14 +252,14 @@ export const ProjectManagement = () => {
 
     const handleDeleteLogo = async (project: Project) => {
         const confirmed = await confirm(
-            'Delete Logo',
-            'Are you sure you want to delete this project logo? This action cannot be undone.'
+            'The project falls back to its initial letter.',
+            'Remove this logo?'
         );
         
         if (confirmed) {
             try {
                 const updatedProject = await projectsApi.deleteLogo(project.id);
-                setProjects(projects.map(p => p.id === updatedProject.id ? updatedProject : p));
+                await refreshProjects();
                 if (selectedProject?.id === updatedProject.id) {
                     setSelectedProject(updatedProject);
                 }
@@ -286,37 +276,22 @@ export const ProjectManagement = () => {
         setIsCrashReportsConfigOpen(true);
     };
 
-    const handleCrashReportsConfigUpdate = (updatedProject: Project) => {
-        setProjects(projects.map(p => p.id === updatedProject.id ? updatedProject : p));
+    const handleCrashReportsConfigUpdate = async (updatedProject: Project) => {
+        await refreshProjects();
         if (selectedProject?.id === updatedProject.id) {
             setSelectedProject(updatedProject);
         }
     };
 
     if (loading) {
-        return (
-            <div className="p-6">
-                <div className="flex items-center justify-center h-64">
-                    <div>Loading projects...</div>
-                </div>
-            </div>
-        );
+        return <PageLoader/>;
     }
 
     return (
-        <div className="p-6 space-y-6">
-            <div className="flex justify-between items-center">
-                <div className="flex items-center space-x-3">
-                    <div className="p-2 bg-primary/10 rounded-lg">
-                        <FolderPlus className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight">Project Management</h1>
-                        <p className="text-muted-foreground text-lg">
-                            Manage projects and team members across your organization.
-                        </p>
-                    </div>
-                </div>
+        <AdminPage
+            title="Projects"
+            description="One project per game. Select one to manage its team."
+            actions={(
                 <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
                     <DialogTrigger asChild>
                         <Button className="flex items-center gap-2">
@@ -332,7 +307,7 @@ export const ProjectManagement = () => {
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleCreateProject} className="space-y-4 mt-4">
-                            <div>
+                            <div className="space-y-2">
                                 <Label htmlFor="name">Project Name</Label>
                                 <Input
                                     id="name"
@@ -342,7 +317,7 @@ export const ProjectManagement = () => {
                                     required
                                 />
                             </div>
-                            <div>
+                            <div className="space-y-2">
                                 <Label htmlFor="description">Description</Label>
                                 <Textarea
                                     id="description"
@@ -352,6 +327,16 @@ export const ProjectManagement = () => {
                                     required
                                     rows={3}
                                 />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="suggested-labels">Suggested labels</Label>
+                                <LabelInput
+                                    id="suggested-labels"
+                                    labels={newProject.suggested_labels || []}
+                                    onChange={(suggested_labels) => setNewProject({...newProject, suggested_labels})}
+                                    placeholder="physics, audio, level design..."
+                                />
+                                <p className="text-xs text-muted-foreground">Offered when someone creates or edits an issue.</p>
                             </div>
                             <div className="flex items-center space-x-2">
                                 <Switch
@@ -372,18 +357,19 @@ export const ProjectManagement = () => {
                         </form>
                     </DialogContent>
                 </Dialog>
-            </div>
+            )}
+        >
 
             <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>Edit Project</DialogTitle>
                         <DialogDescription>
-                            Update the project name and description.
+                            Name, description and labels of this project.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleUpdateProject} className="space-y-4 mt-4">
-                        <div>
+                        <div className="space-y-2">
                             <Label htmlFor="edit-name">Project Name</Label>
                             <Input
                                 id="edit-name"
@@ -393,7 +379,7 @@ export const ProjectManagement = () => {
                                 required
                             />
                         </div>
-                        <div>
+                        <div className="space-y-2">
                             <Label htmlFor="edit-description">Description</Label>
                             <Textarea
                                 id="edit-description"
@@ -404,6 +390,16 @@ export const ProjectManagement = () => {
                                 rows={3}
                             />
                         </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="edit-suggested-labels">Suggested labels</Label>
+                                <LabelInput
+                                    id="edit-suggested-labels"
+                                    labels={editProjectData.suggested_labels || []}
+                                    onChange={(suggested_labels) => setEditProjectData({...editProjectData, suggested_labels})}
+                                    placeholder="physics, audio, level design..."
+                                />
+                                <p className="text-xs text-muted-foreground">Offered when someone creates or edits an issue.</p>
+                            </div>
                         <div className="flex items-center space-x-2">
                             <Switch
                                 id="edit-disable-issue-creation"
@@ -440,15 +436,13 @@ export const ProjectManagement = () => {
                                     <CardTitle className="text-lg">{project.name}</CardTitle>
                                 </div>
                                 <div className="flex items-center gap-1">
-                                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                                        <Eye className="h-4 w-4"/>
-                                    </Button>
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <Button 
                                                 variant="ghost" 
                                                 size="sm" 
                                                 className="h-8 w-8 p-0"
+                                                aria-label={`Actions for ${project.name}`}
                                                 onClick={(e) => e.stopPropagation()}
                                             >
                                                 <MoreVertical className="h-4 w-4"/>
@@ -459,14 +453,14 @@ export const ProjectManagement = () => {
                                                 e.stopPropagation();
                                                 handleEditProject(project);
                                             }}>
-                                                <Edit className="h-4 w-4 mr-2"/>
+                                                <Edit className="h-4 w-4"/>
                                                 Edit Project
                                             </DropdownMenuItem>
                                             <DropdownMenuItem onClick={(e) => {
                                                 e.stopPropagation();
                                                 handleLogoUpload(project);
                                             }}>
-                                                <Upload className="h-4 w-4 mr-2"/>
+                                                <Upload className="h-4 w-4"/>
                                                 {project.logo_url ? 'Change Logo' : 'Upload Logo'}
                                             </DropdownMenuItem>
                                             {project.logo_url && (
@@ -482,7 +476,7 @@ export const ProjectManagement = () => {
                                                 e.stopPropagation();
                                                 handleCrashReportsConfig(project);
                                             }}>
-                                                <Bug className="h-4 w-4 mr-2"/>
+                                                <Bug className="h-4 w-4"/>
                                                 Crash Reports
                                             </DropdownMenuItem>
                                             <DropdownMenuItem 
@@ -492,7 +486,7 @@ export const ProjectManagement = () => {
                                                 }}
                                                 className="text-destructive focus:text-destructive"
                                             >
-                                                <Trash className="h-4 w-4 mr-2"/>
+                                                <Trash className="h-4 w-4"/>
                                                 Delete Project
                                             </DropdownMenuItem>
                                         </DropdownMenuContent>
@@ -525,7 +519,7 @@ export const ProjectManagement = () => {
                                 <p className="text-muted-foreground">Get started by creating your first project</p>
                             </div>
                             <Button onClick={() => setIsCreateDialogOpen(true)}>
-                                <Plus className="h-4 w-4 mr-2"/>
+                                <Plus className="h-4 w-4"/>
                                 Create Project
                             </Button>
                         </div>
@@ -534,17 +528,18 @@ export const ProjectManagement = () => {
             )}
 
             {selectedProject && (
+                <FadeIn key={selectedProject.id}>
                 <Card>
                     <CardHeader>
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
                                     <Users className="h-5 w-5 text-primary"/>
                                 </div>
                                 <div>
-                                    <CardTitle>{selectedProject.name} - Team Members</CardTitle>
+                                    <CardTitle>Team of {selectedProject.name}</CardTitle>
                                     <CardDescription>
-                                        Manage roles and permissions for project members
+                                        Members can manage issues and see private ones
                                     </CardDescription>
                                 </div>
                             </div>
@@ -564,7 +559,7 @@ export const ProjectManagement = () => {
                                         </DialogDescription>
                                     </DialogHeader>
                                     <div className="space-y-4 mt-4">
-                                        <div>
+                                        <div className="space-y-2">
                                             <Label htmlFor="user-search">Search for User</Label>
                                             <div className="relative">
                                                 <div className="relative">
@@ -698,7 +693,7 @@ export const ProjectManagement = () => {
                                                     onClick={() => handleRemoveMember(member.user_id)}
                                                     className="text-destructive hover:text-destructive"
                                                 >
-                                                    <Trash2 className="h-4 w-4 mr-2"/>
+                                                    <Trash2 className="h-4 w-4"/>
                                                     Remove
                                                 </Button>
                                             </TableCell>
@@ -720,7 +715,7 @@ export const ProjectManagement = () => {
                                         </p>
                                     </div>
                                     <Button onClick={() => setIsAddMemberDialogOpen(true)}>
-                                        <UserPlus className="h-4 w-4 mr-2"/>
+                                        <UserPlus className="h-4 w-4"/>
                                         Add First Member
                                     </Button>
                                 </div>
@@ -728,6 +723,7 @@ export const ProjectManagement = () => {
                         )}
                     </CardContent>
                 </Card>
+                </FadeIn>
             )}
 
             <Dialog open={isLogoUploadDialogOpen} onOpenChange={setIsLogoUploadDialogOpen}>
@@ -748,7 +744,7 @@ export const ProjectManagement = () => {
                             </div>
                         )}
                         
-                        <div>
+                        <div className="space-y-2">
                             <Label htmlFor="logo-file">Select Logo</Label>
                             <Input
                                 id="logo-file"
@@ -797,6 +793,6 @@ export const ProjectManagement = () => {
                 project={crashReportsConfigProject}
                 onConfigUpdate={handleCrashReportsConfigUpdate}
             />
-        </div>
+        </AdminPage>
     );
 };

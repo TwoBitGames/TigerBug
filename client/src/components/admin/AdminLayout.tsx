@@ -1,85 +1,60 @@
-import {Button} from '../ui/button';
-import {Users, FolderPlus, Mail, Palette, Key} from 'lucide-react';
+import {Suspense} from 'react';
+import type {ReactNode} from 'react';
 import {Link, useLocation} from 'react-router-dom';
+import {FolderKanban, Key, Mail, Palette, Users} from 'lucide-react';
+import * as m from 'motion/react-m';
+import {FadeIn} from '../motion';
+import {PageLoader} from '../ui/states';
+import {cn} from '@/lib/utils';
 
-interface AdminLayoutProps {
-    children: React.ReactNode;
-}
+const SECTIONS = [
+    {path: '/admin/users', label: 'Users', icon: Users},
+    {path: '/admin/projects', label: 'Projects', icon: FolderKanban},
+    {path: '/admin/branding', label: 'Branding', icon: Palette},
+    {path: '/admin/smtp', label: 'Email', icon: Mail},
+    {path: '/admin/oauth', label: 'OAuth', icon: Key},
+];
 
-export const AdminLayout = ({children}: AdminLayoutProps) => {
-    const location = useLocation();
+export const AdminLayout = ({children}: {children: ReactNode}) => {
+    const {pathname} = useLocation();
+    const active = SECTIONS.find(({path}) => pathname.startsWith(path)) || SECTIONS[0];
 
-    const getActiveSection = () => {
-        const path = location.pathname;
-        if (path.includes('/admin/users')) return 'users';
-        if (path.includes('/admin/projects')) return 'projects';
-        if (path.includes('/admin/smtp')) return 'smtp';
-        if (path.includes('/admin/branding')) return 'branding';
-        if (path.includes('/admin/oauth')) return 'oauth';
-        return 'users';
-    };
-
-    const activeSection = getActiveSection();
     return (
-        <div className="flex h-full min-h-[calc(100vh-4rem)]">
-            <div className="w-64 border-r bg-background">
-                <div className="p-4 space-y-2">
-                    <Button
-                        variant={activeSection === 'users' ? 'default' : 'ghost'}
-                        className="w-full justify-start"
-                        asChild
-                    >
-                        <Link to="/admin/users">
-                            <Users className="h-4 w-4 mr-2"/>
-                            User Management
+        <div className="container flex flex-col gap-6 py-6 md:flex-row md:gap-10">
+            <nav
+                aria-label="Admin settings"
+                className="-mx-4 flex shrink-0 gap-1 overflow-x-auto px-4 md:sticky md:top-20 md:mx-0 md:w-48 md:flex-col md:self-start md:px-0"
+            >
+                {SECTIONS.map(({path, label, icon: Icon}) => {
+                    const isActive = path === active.path;
+                    return (
+                        <Link
+                            key={path}
+                            to={path}
+                            aria-current={isActive ? 'page' : undefined}
+                            className={cn(
+                                'relative flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                                isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                            )}
+                        >
+                            {isActive && (
+                                <m.span
+                                    layoutId="admin-section"
+                                    className="absolute inset-0 rounded-lg bg-accent"
+                                    transition={{type: 'spring', stiffness: 500, damping: 40}}
+                                />
+                            )}
+                            <Icon className={cn('relative size-4', isActive && 'text-primary')}/>
+                            <span className="relative">{label}</span>
                         </Link>
-                    </Button>
-                    <Button
-                        variant={activeSection === 'projects' ? 'default' : 'ghost'}
-                        className="w-full justify-start"
-                        asChild
-                    >
-                        <Link to="/admin/projects">
-                            <FolderPlus className="h-4 w-4 mr-2"/>
-                            Project Management
-                        </Link>
-                    </Button>
-                    <Button
-                        variant={activeSection === 'smtp' ? 'default' : 'ghost'}
-                        className="w-full justify-start"
-                        asChild
-                    >
-                        <Link to="/admin/smtp">
-                            <Mail className="h-4 w-4 mr-2"/>
-                            SMTP Configuration
-                        </Link>
-                    </Button>
-                    <Button
-                        variant={activeSection === 'branding' ? 'default' : 'ghost'}
-                        className="w-full justify-start"
-                        asChild
-                    >
-                        <Link to="/admin/branding">
-                            <Palette className="h-4 w-4 mr-2"/>
-                            Branding Configuration
-                        </Link>
-                    </Button>
-                    <Button
-                        variant={activeSection === 'oauth' ? 'default' : 'ghost'}
-                        className="w-full justify-start"
-                        asChild>
-                        <Link to="/admin/oauth">
-                            <Key className="h-4 w-4 mr-2"/>
-                            OAuth Configuration
-                        </Link>
-                    </Button>
-                </div>
-            </div>
+                    );
+                })}
+            </nav>
 
-            <div className="flex-1 overflow-auto bg-background">
-                <div className="container max-w-7xl mx-auto p-6 lg:p-8">
-                    {children}
-                </div>
+            <div className="min-w-0 flex-1">
+                <Suspense fallback={<PageLoader/>}>
+                    <FadeIn key={active.path}>{children}</FadeIn>
+                </Suspense>
             </div>
         </div>
     );

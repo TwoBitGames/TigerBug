@@ -31,6 +31,15 @@ const prepareHeaders = (customHeaders: Record<string, string> = {}): HeadersInit
     return headers;
 }
 
+const getErrorMessage = (data: any): string => {
+    if (Array.isArray(data?.errors) && data.errors.length > 0) {
+        return [...new Set(data.errors.map((e: {msg: string; path?: string}) =>
+            e.msg === 'Invalid value' && e.path ? `Please check the field "${e.path}"` : e.msg))].join('\n');
+    }
+    const message = data?.error || data?.message;
+    return typeof message === 'string' ? message : 'The request failed. Please try again.';
+};
+
 const handleResponse = async <T>(response: Response): Promise<T> => {
     const contentType = response.headers.get('content-type');
     const isJson = contentType && contentType.includes('application/json');
@@ -43,8 +52,7 @@ const handleResponse = async <T>(response: Response): Promise<T> => {
     }
 
     if (!response.ok) {
-        const message = responseData?.error || responseData?.message || responseData || 'Request failed';
-        throw new RequestError(message, response.status, responseData);
+        throw new RequestError(getErrorMessage(responseData), response.status, responseData);
     }
 
     return responseData;
