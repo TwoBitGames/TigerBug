@@ -11,6 +11,126 @@ TigerBug can automatically parse and categorize crash reports from your game. Se
    - **Minimum Version**: Block crash reports from versions below this (uses semantic versioning)
    - **Custom Template**: Define how to parse your crash log format
 
+## Send reports from your game
+
+Pick your engine below. If you use something else, send a `POST` request to `/api/crash-reports/submit` yourself.
+
+TigerBug accepts one report per hour and four per day from the same IP address.
+
+## GameMaker
+
+The GameMaker extension sends crash reports from GML with an asynchronous HTTP request.
+
+### Install the extension
+
+Add the extension from `crash-handler/extensions/gml` in the repository to your project.
+
+### Report unhandled exceptions
+
+GameMaker closes the game after an unhandled exception, so save the report and send it on the next start. Run this once when your game starts:
+
+```gml
+tiger_set_server("https://bugs.example.com");
+tiger_set_project_id(1);
+tiger_set_version("1.0.0");
+
+if (file_exists("crash.txt")) {
+    var buffer = buffer_load("crash.txt");
+    tiger_send_report(buffer_read(buffer, buffer_string), "");
+    buffer_delete(buffer);
+    file_delete("crash.txt");
+}
+
+exception_unhandled_handler(function(ex) {
+    var buffer = buffer_create(1, buffer_grow, 1);
+    buffer_write(buffer, buffer_string, ex.longMessage);
+    buffer_save(buffer, "crash.txt");
+    buffer_delete(buffer);
+    return 0;
+});
+```
+
+### GML functions
+
+| Function | What it does |
+|----------|--------------|
+| `tiger_set_server(url)` | Sets the address of your TigerBug server, including `http://` or `https://` |
+| `tiger_set_project_id(project_id)` | Sets the project that receives the reports |
+| `tiger_set_version(version)` | Sets the version of your game |
+| `tiger_send_report(crash_data, [user_story])` | Sends a report, with an optional text about what the player was doing |
+
+`tiger_send_report` returns the HTTP request ID, or `-1` if the server, the project ID or the crash data is missing. Compare the ID with `async_load[? "id"]` in the Async HTTP event to see the server's answer.
+
+## Godot
+
+The Godot addon catches script errors with their stack trace and sends them to TigerBug. It needs Godot 4.5 or newer.
+
+### Install the addon
+
+1. Copy `crash-handler/extensions/godot/addons/tiger_crash_reporter` from the repository into the `addons` folder of your project
+2. Open **Project → Project Settings → Plugins** and enable **TigerCrashReporter**
+
+Enabling the plugin adds the `TigerCrashReporter` autoload, which you can use from any script.
+
+### Catch script errors
+
+Call this once when your game starts, for example in `_ready()` of your main scene:
+
+```gdscript
+func _ready() -> void:
+	TigerCrashReporter.set_server("https://bugs.example.com")
+	TigerCrashReporter.set_project_id(1)
+	TigerCrashReporter.catch_errors()
+```
+
+The addon sends the first script error of each run. The version comes from **Application → Config → Version** in your project settings.
+
+When you start the game from the editor, the debugger may pause it on a script error. Press **Continue** to send the report.
+
+### Ask the player what happened
+
+Pass a function to `catch_errors()` to handle the report yourself:
+
+```gdscript
+func _ready() -> void:
+	TigerCrashReporter.catch_errors(_on_crash)
+
+func _on_crash(report: String) -> void:
+	var story: String = await ask_player_what_happened()
+	TigerCrashReporter.send_report(report, story)
+```
+
+`ask_player_what_happened()` stands for your own dialog.
+
+### Export your game
+
+::: warning
+Godot removes most script error checks from release builds. Calling a function on `null` or reading past the end of an array is silently ignored there, so `catch_errors()` has nothing to catch.
+:::
+
+To catch script errors from players, export with **Export With Debug** enabled. `send_report()` works in every build, so you can also call it where your game detects a problem.
+
+Crashes of the engine itself, such as a segmentation fault, are not reported in any build.
+
+### Autoload reference
+
+| Member | What it does |
+|--------|--------------|
+| `set_server(url)` | Sets the address of your TigerBug server, including `http://` or `https://` |
+| `set_project_id(project_id)` | Sets the project that receives the reports |
+| `set_version(version)` | Replaces the version from the project settings |
+| `catch_errors(handler)` | Catches the first script error and sends it, or passes the report to the optional `handler` |
+| `send_report(crash_data, user_story)` | Sends a report, with an optional text about what the player was doing |
+| `report_completed(request_id, success, response)` | Signal, emitted when the server has answered or the request has failed |
+
+`send_report()` returns a request ID, or `-1` if the report could not be sent. Wait for the signal before you quit the game:
+
+```gdscript
+if TigerCrashReporter.send_report(report) != -1:
+	await TigerCrashReporter.report_completed
+get_tree().quit()
+```
+
 ## How the parsing works
 
 **With a template**: You get exact control over what gets extracted from where. The parser creates a regex pattern from your template and extracts data into specific fields.
@@ -124,6 +244,22 @@ This extracts:
 - **Stack Trace**: "Object reference not set to an instance of an object\nat PlayerController.Update() in PlayerController.cs:line 142\nat UnityEngine.MonoBehaviour.Internal_InvokeUpdateMethod()"
 
 The script and line information are automatically combined with a colon separator for display in the UI. If a script name contains colons, they will be escaped with backslashes.
+
+### Godot template
+
+Reports from the Godot addon work without a template. To also show the script and line, use this one:
+
+```
+CRASHLOG
+Error: %error%
+Script: %script%
+Line: %line%
+Stack Trace:
+%stack_trace%
+Version: %any%
+Engine: %any%
+Time: %any%
+```
 
 ## Template boundaries
 
