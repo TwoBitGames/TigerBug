@@ -2,16 +2,14 @@ import {Card, CardContent} from '@/components/ui/card';
 import {EmptyState} from '@/components/ui/states';
 import {Pagination} from '@/components/ui/pagination';
 import {Button} from '@/components/ui/button';
-import {Badge} from '@/components/ui/badge';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {
     Bug,
     Eye,
-    Clock,
-    Trash2,
-    FileText
+    Trash2
 } from 'lucide-react';
 import type {CrashReport} from '@/types';
+import {CrashStatusBadge} from './CrashStatusBadge';
 
 interface CrashReportsTableProps {
     crashReports: CrashReport[];
@@ -29,30 +27,9 @@ interface CrashReportsTableProps {
     isFiltered: boolean;
 }
 
-const getStatusVariant = (status: string) => {
-    switch (status) {
-        case 'New':
-            return 'default';
-        case 'Reviewing':
-            return 'secondary';
-        case 'Converted':
-            return 'default';
-        case 'Ignored':
-            return 'outline';
-        default:
-            return 'outline';
-    }
-};
-
 const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleString();
 };
-
-const getStatusBadge = (status: string) => (
-    <Badge variant={getStatusVariant(status) as any}>
-        {status}
-    </Badge>
-);
 
 export const CrashReportsTable = ({
                                       crashReports,
@@ -99,33 +76,23 @@ export const CrashReportsTable = ({
                                         </div>
                                     </TableCell>
                                     <TableCell>
-                                        {getStatusBadge(crash.status)}
+                                        <CrashStatusBadge status={crash.status}/>
                                     </TableCell>
-                                    <TableCell className="text-center">
-                                        <div className="flex items-center justify-center">
-                                            <Badge variant="outline" className="font-mono">
-                                                {crash.crash_frequency}x
-                                            </Badge>
-                                        </div>
+                                    <TableCell className="text-center tabular-nums">
+                                        {crash.crash_frequency}
                                     </TableCell>
                                     <TableCell className="text-sm">
                                         {crash.application_version || 'Unknown'}
                                     </TableCell>
                                     <TableCell className="text-sm">
                                         {crash.script_line ? (
-                                            <div className="flex items-center gap-1">
-                                                <FileText className="h-3 w-3 text-muted-foreground"/>
-                                                <span className="font-mono">{crash.script_line}</span>
-                                            </div>
+                                            <span className="font-mono">{crash.script_line}</span>
                                         ) : (
                                             <span className="text-muted-foreground">Unknown</span>
                                         )}
                                     </TableCell>
                                     <TableCell className="text-sm text-muted-foreground">
-                                        <div className="flex items-center gap-1">
-                                            <Clock className="h-3 w-3"/>
-                                            {formatDate(crash.created_at)}
-                                        </div>
+                                        {formatDate(crash.created_at)}
                                     </TableCell>
                                     <TableCell>
                                         <div className="flex items-center gap-2">

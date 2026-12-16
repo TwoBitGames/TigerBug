@@ -1,4 +1,5 @@
 import {useState, useEffect} from 'react';
+import {Notice} from './ui/notice';
 import {Button} from './ui/button';
 import {Input} from './ui/input';
 import {Label} from './ui/label';
@@ -12,7 +13,7 @@ import {
 import {authApi} from '../services/api';
 import {useAuth} from '../contexts/AuthContext';
 import type {PendingVerification} from '../contexts/AuthContext';
-import {Loader2, Mail, Clock, RefreshCw, ExternalLink} from 'lucide-react';
+import {Loader2, Clock, RefreshCw, ExternalLink} from 'lucide-react';
 
 interface EmailVerificationDialogProps {
     open: boolean;
@@ -91,8 +92,7 @@ export const EmailVerificationDialog = ({open, onOpenChange, email, emailSent}: 
             <DialogContent className="sm:max-w-[425px] bg-popover border-border">
                 <DialogHeader>
                     <DialogTitle className="text-popover-foreground flex items-center">
-                        <Mail className="h-5 w-5 mr-2 text-primary"/>
-                        Verify Your Email
+                                                Verify Your Email
                     </DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {emailSent === true && <>We've sent a 6-digit code to <strong>{email}</strong>. Enter it below to complete your registration.</>}
@@ -121,16 +121,11 @@ export const EmailVerificationDialog = ({open, onOpenChange, email, emailSent}: 
                     </div>
 
                     {error && (
-                        <div className="text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-md p-2">
-                            {error}
-                        </div>
+                        <Notice tone="error">{error}</Notice>
                     )}
 
                     {success && (
-                        <div
-                            className="text-green-400 text-sm bg-green-400/10 border border-green-400/20 rounded-md p-2">
-                            {success}
-                        </div>
+                        <Notice tone="success">{success}</Notice>
                     )}
 
                     <div className="flex flex-col space-y-3">

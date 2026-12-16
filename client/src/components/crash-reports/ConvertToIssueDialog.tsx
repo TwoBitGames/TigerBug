@@ -12,7 +12,9 @@ import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {TextEditorWithPreview} from '@/components/TextEditorWithPreview';
-import {GitBranch, Bug, Package, Lock, Unlock} from 'lucide-react';
+import {PRIORITIES} from '@/components/issue/IssueFields';
+import {SegmentedControl} from '@/components/ui/segmented-control';
+import {GitBranch, Bug, Globe, Lightbulb, Lock} from 'lucide-react';
 import type {ConvertToIssueData, CrashReport} from '@/types';
 
 interface ConvertToIssueDialogProps {
@@ -22,12 +24,10 @@ interface ConvertToIssueDialogProps {
     onConvert: (data: ConvertToIssueData) => void;
 }
 
-const priorityOptions = [
-    {value: 'Low', label: 'Low'},
-    {value: 'Medium', label: 'Medium'},
-    {value: 'High', label: 'High'},
-    {value: 'Critical', label: 'Critical'}
-];
+const VISIBILITY = [
+    {value: 'public', label: 'Public', icon: <Globe/>},
+    {value: 'private', label: 'Private', icon: <Lock/>},
+] as const;
 
 export const ConvertToIssueDialog = ({
                                          open,
@@ -93,19 +93,13 @@ export const ConvertToIssueDialog = ({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
-                <DialogHeader className="pb-6 border-b flex-shrink-0">
-                    <DialogTitle className="flex items-center gap-3 text-xl">
-                        <div className="p-3 bg-primary/10 rounded-xl border border-primary/20">
-                            <GitBranch className="h-5 w-5 text-primary"/>
-                        </div>
-                        <span className="text-foreground font-semibold">Convert to Issue</span>
-                    </DialogTitle>
-                    <DialogDescription className="text-base text-muted-foreground mt-3">
-                        Create a new issue from crash report #{crashReport?.id}. The crash data and stack trace will be
-                        automatically attached to help with debugging.
+                <DialogHeader className="flex-shrink-0">
+                    <DialogTitle>Convert to issue</DialogTitle>
+                    <DialogDescription>
+                        Creates an issue from crash report #{crashReport?.id}. The complete crash data is attached as a file.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="space-y-6 py-6 overflow-y-auto flex-1 min-h-0">
+                <div className="-mx-6 min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-2">
                     <div className="space-y-3">
                         <Label htmlFor="title" className="text-sm font-medium">Issue Title</Label>
                         <Input
@@ -113,11 +107,7 @@ export const ConvertToIssueDialog = ({
                             value={convertData.title || ''}
                             onChange={(e) => setConvertData(prev => ({...prev, title: e.target.value}))}
                             placeholder={`Crash Report #${crashReport?.id}: ${crashReport?.error_message || 'Application Crash'}`}
-                            className="text-base h-11"
                         />
-                        <p className="text-xs text-muted-foreground">
-                            Title has been pre-filled based on the crash error message
-                        </p>
                     </div>
                     <div className="space-y-3">
                         <Label htmlFor="description" className="text-sm font-medium">Description</Label>
@@ -125,38 +115,21 @@ export const ConvertToIssueDialog = ({
                             id="description"
                             value={convertData.description || ''}
                             onChange={(value) => setConvertData(prev => ({...prev, description: value}))}
-                            placeholder="Description has been pre-filled with crash report details..."
+                            placeholder="What happened, and what did you expect?"
                             rows={5}
                         />
-                        <p className="text-xs text-muted-foreground">
-                            Description has been pre-filled with crash report analysis and details
-                        </p>
                     </div>
 
                     <div className="space-y-3">
-                        <Label className="text-sm font-medium">Privacy</Label>
-                        <div className="flex items-center space-x-3">
-                            <Button
-                                type="button"
-                                variant={!convertData.is_private ? "default" : "outline"}
-                                size="sm"
-                                onClick={() => setConvertData(prev => ({...prev, is_private: false}))}
-                                className="flex-1 h-10"
-                            >
-                                <Unlock className="h-4 w-4"/>
-                                Public
-                            </Button>
-                            <Button
-                                type="button"
-                                variant={convertData.is_private ? "default" : "outline"}
-                                size="sm"
-                                onClick={() => setConvertData(prev => ({...prev, is_private: true}))}
-                                className="flex-1 h-10"
-                            >
-                                <Lock className="h-4 w-4"/>
-                                Private
-                            </Button>
-                        </div>
+                        <Label className="text-sm font-medium">Visibility</Label>
+                        <SegmentedControl
+                            label="Visibility"
+                            tone="subtle"
+                            value={convertData.is_private ? 'private' : 'public'}
+                            onChange={(value) => setConvertData(prev => ({...prev, is_private: value === 'private'}))}
+                            options={VISIBILITY}
+                            className="flex w-fit"
+                        />
                         <p className="text-xs text-muted-foreground">
                             {convertData.is_private ? 'Only your team can see this issue' : 'Everyone can see this issue'}
                         </p>
@@ -169,20 +142,14 @@ export const ConvertToIssueDialog = ({
                                 ...prev,
                                 priority: value as any
                             }))}>
-                                <SelectTrigger className="h-11">
+                                <SelectTrigger className="w-full">
                                     <SelectValue/>
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {priorityOptions.map(option => (
-                                        <SelectItem key={option.value} value={option.value}>
-                                            <div className="flex items-center gap-2">
-                                                <div className={`w-2 h-2 rounded-full ${
-                                                    option.value === 'Critical' ? 'bg-destructive' :
-                                                        option.value === 'High' ? 'bg-orange-500' :
-                                                            option.value === 'Medium' ? 'bg-amber-500' : 'bg-emerald-500'
-                                                }`}></div>
-                                                {option.label}
-                                            </div>
+                                    {PRIORITIES.map(({value, dot}) => (
+                                        <SelectItem key={value} value={value}>
+                                            <span className={`size-2 rounded-full ${dot}`}/>
+                                            {value}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
@@ -194,19 +161,19 @@ export const ConvertToIssueDialog = ({
                                 ...prev,
                                 issue_type: value as any
                             }))}>
-                                <SelectTrigger className="h-11">
+                                <SelectTrigger className="w-full">
                                     <SelectValue/>
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="Bug">
                                         <div className="flex items-center gap-2">
-                                            <Bug className="h-3 w-3 text-destructive/70"/>
+                                            <Bug/>
                                             Bug
                                         </div>
                                     </SelectItem>
                                     <SelectItem value="Feature">
                                         <div className="flex items-center gap-2">
-                                            <Package className="h-3 w-3 text-primary/70"/>
+                                            <Lightbulb/>
                                             Feature
                                         </div>
                                     </SelectItem>
@@ -215,11 +182,11 @@ export const ConvertToIssueDialog = ({
                         </div>
                     </div>
                 </div>
-                <DialogFooter className="pt-6 border-t gap-3 flex-shrink-0">
-                    <Button variant="outline" onClick={() => onOpenChange(false)} size="lg" className="min-w-24">
+                <DialogFooter className="flex-shrink-0">
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>
                         Cancel
                     </Button>
-                    <Button onClick={handleConvert} className="bg-primary hover:bg-primary/90" size="lg">
+                    <Button onClick={handleConvert}>
                         <GitBranch className="h-4 w-4"/>
                         Convert to Issue
                     </Button>

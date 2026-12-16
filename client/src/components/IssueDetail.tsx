@@ -31,7 +31,6 @@ interface IssueDetailProps {
     backLabel: string;
     onBack: () => void;
     onDeleted: () => void;
-    onNavigateToIssue: (issueId: number) => void;
     onCreateSubIssue: (parentIssueId: number) => void;
 }
 
@@ -43,7 +42,6 @@ export const IssueDetail = ({
                                 backLabel,
                                 onBack,
                                 onDeleted,
-                                onNavigateToIssue,
                                 onCreateSubIssue,
                             }: IssueDetailProps) => {
     const {isAuthenticated, sessionId, setLoginOpen} = useAuth();
@@ -168,7 +166,7 @@ export const IssueDetail = ({
     };
 
     const handleDeleteComment = async (commentId: number) => {
-        const confirmed = await confirm('Are you sure you want to delete this comment?');
+        const confirmed = await confirm('The comment will be deleted. This cannot be undone.', 'Delete this comment?');
         if (!confirmed) return;
 
         try {
@@ -182,7 +180,7 @@ export const IssueDetail = ({
     const handleDownloadAttachment = (attachment: Attachment) => attachmentsApi.download(attachment);
 
     const handleDeleteAttachment = async (attachmentId: number) => {
-        const confirmed = await confirm('Are you sure you want to delete this attachment?');
+        const confirmed = await confirm('The file will be deleted. This cannot be undone.', 'Delete this attachment?');
         if (!confirmed) return;
 
         try {
@@ -262,7 +260,6 @@ export const IssueDetail = ({
             {!issue.parent_issue_id && (
                 <SubIssues
                     issue={issue}
-                    onSubIssueClick={onNavigateToIssue}
                     onCreateSubIssue={() => onCreateSubIssue(issue.id)}
                 />
             )}

@@ -9,17 +9,18 @@ interface SegmentedControlProps<T extends string> {
     onChange: (value: T) => void;
     options: ReadonlyArray<{value: T; label: string; icon?: ReactNode; count?: number}>;
     tone?: 'primary' | 'subtle';
+    size?: 'default' | 'sm';
     className?: string;
 }
 
-export function SegmentedControl<T extends string>({label, value, onChange, options, tone = 'primary', className}: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({label, value, onChange, options, tone = 'primary', size = 'default', className}: SegmentedControlProps<T>) {
     const id = useId();
 
     return (
         <div
             role="group"
             aria-label={label}
-            className={cn('inline-flex items-center rounded-lg border border-border bg-secondary/60 p-1', className)}
+            className={cn('inline-flex items-center rounded-lg border border-border bg-secondary/60', size === 'sm' ? 'p-0.5' : 'p-1', className)}
         >
             {options.map((option) => {
                 const selected = option.value === value;
@@ -30,7 +31,8 @@ export function SegmentedControl<T extends string>({label, value, onChange, opti
                         aria-pressed={selected}
                         onClick={() => onChange(option.value)}
                         className={cn(
-                            'relative flex h-7 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                            'relative flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                            size === 'sm' ? 'h-6 px-2 text-xs' : 'h-7 px-3 text-sm',
                             selected ? (tone === 'primary' ? 'text-primary-foreground' : 'text-foreground') : 'text-muted-foreground hover:text-foreground'
                         )}
                     >

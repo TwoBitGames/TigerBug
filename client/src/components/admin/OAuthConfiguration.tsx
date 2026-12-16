@@ -1,4 +1,4 @@
-import {Loader2} from 'lucide-react';
+import {Check, Loader2} from 'lucide-react';
 import {useState, useEffect} from 'react';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '../ui/card';
 import {Button} from '../ui/button';
@@ -42,6 +42,8 @@ const DEFAULT_PROVIDERS = [
         scope: 'identify email'
     }
 ];
+
+const PROVIDER_NAMES: Record<string, string> = {google: 'Google', discord: 'Discord'};
 
 export const OAuthConfiguration = () => {
     const [configs, setConfigs] = useState<OAuthProvider[]>([]);
@@ -115,7 +117,7 @@ export const OAuthConfiguration = () => {
         <AdminPage {...ADMIN_SECTIONS.oauth}>
             <div className="grid gap-6">
                 {configs.map((provider) => (
-                    <Card key={provider.provider} className="overflow-hidden transition-shadow hover:shadow-md">
+                    <Card key={provider.provider} className="overflow-hidden">
                         <CardHeader>
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center space-x-4">
@@ -142,11 +144,10 @@ export const OAuthConfiguration = () => {
                                 </div>
                                 <div className="flex items-center space-x-3">
                                     <Badge
-                                        variant={provider.is_enabled ? 'default' : 'secondary'}
-                                        className={provider.is_enabled ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100' : ''}
+                                        variant={provider.is_enabled ? 'outline' : 'secondary'}
+                                        className={provider.is_enabled ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : ''}
                                     >
-                                        <div
-                                            className={`w-2 h-2 rounded-full mr-1 ${provider.is_enabled ? 'bg-green-500' : 'bg-gray-400'}`}/>
+                                        {provider.is_enabled && <Check/>}
                                         {provider.is_enabled ? 'Active' : 'Inactive'}
                                     </Badge>
                                     <Button
@@ -222,10 +223,10 @@ export const OAuthConfiguration = () => {
                                 </div>
                                 <div>
                                     <DialogTitle
-                                        className="text-xl">Configure {editingProvider.provider}</DialogTitle>
+                                        className="text-xl">Configure {PROVIDER_NAMES[editingProvider.provider]}</DialogTitle>
                                     <DialogDescription className="text-base mt-1">
                                         Set up OAuth integration
-                                        for {editingProvider.provider}.
+                                        for {PROVIDER_NAMES[editingProvider.provider]}.
                                         You'll need to create an OAuth application in their developer console first.
                                     </DialogDescription>
                                 </div>
@@ -238,7 +239,7 @@ export const OAuthConfiguration = () => {
                                     <Label className="text-base font-medium">Enable OAuth Provider</Label>
                                     <p className="text-sm text-muted-foreground">
                                         Allow users to sign in with
-                                        their {editingProvider.provider} account
+                                        their {PROVIDER_NAMES[editingProvider.provider]} account
                                     </p>
                                 </div>
                                 <Switch

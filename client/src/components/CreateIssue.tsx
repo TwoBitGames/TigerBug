@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {Bug, Lightbulb, Loader2, Upload, X} from 'lucide-react';
+import {Bug, Lightbulb, Loader2, Upload} from 'lucide-react';
 import {Button} from './ui/button';
 import {Input} from './ui/input';
 import {Label} from './ui/label';
@@ -7,7 +7,9 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from './u
 import {TextEditorWithPreview} from './TextEditorWithPreview';
 import {Collapse} from './motion';
 import {Field, ManagerFields, toManagerPayload, toManagerValues} from './issue/IssueFields';
-import {formatFileSize, validateFiles} from './issue/fileUtils';
+import {PendingFiles} from './issue/PendingFiles';
+import {Notice} from './ui/notice';
+import {describeInvalidFiles, validateFiles} from './issue/fileUtils';
 import {useDialog} from '../contexts/DialogContext';
 import {useAuth} from '../contexts/AuthContext';
 import {useProjects} from '../contexts/ProjectsContext';
@@ -73,17 +75,16 @@ export const CreateIssue = ({projects, selectedProject, parentIssue, onSubmit, o
     };
     const errorFor = (field: keyof typeof errors) => (showErrors && errors[field]) || undefined;
 
-    const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(event.target.files || []);
+    const addFiles = async (files: File[]) => {
         const {valid, invalid} = validateFiles(files);
+        setAttachments((prev) => [...prev, ...valid]);
+        if (invalid.length > 0) await alert(describeInvalidFiles(invalid));
+    };
 
-        if (invalid.length > 0) {
-            await alert(`Some files were not added:\n${invalid.map(f => `- ${f.name} (${f.size > 10 * 1024 * 1024 ? 'too large' : 'invalid type'})`).join('\n')}`);
-        }
-
-        setAttachments(prev => [...prev, ...valid]);
-
+    const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(event.target.files || []);
         event.target.value = '';
+        void addFiles(files);
     };
 
     const handleDragOver = (event: React.DragEvent) => {
@@ -96,18 +97,10 @@ export const CreateIssue = ({projects, selectedProject, parentIssue, onSubmit, o
         setIsDragOver(false);
     };
 
-    const handleDrop = async (event: React.DragEvent) => {
+    const handleDrop = (event: React.DragEvent) => {
         event.preventDefault();
         setIsDragOver(false);
-
-        const files = Array.from(event.dataTransfer.files);
-        const {valid, invalid} = validateFiles(files);
-
-        if (invalid.length > 0) {
-            await alert(`Some files were not added:\n${invalid.map(f => `- ${f.name} (${f.size > 10 * 1024 * 1024 ? 'too large' : 'invalid type'})`).join('\n')}`);
-        }
-
-        setAttachments(prev => [...prev, ...valid]);
+        void addFiles(Array.from(event.dataTransfer.files));
     };
 
     const removeAttachment = (index: number) => {
@@ -181,7 +174,7 @@ export const CreateIssue = ({projects, selectedProject, parentIssue, onSubmit, o
                                 aria-pressed={issueType === value}
                                 onClick={() => setIssueType(value)}
                                 className={cn(
-                                    'flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-left outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+                                    'flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
                                     issueType === value ? selectedClass : 'border-border bg-card hover:border-foreground/20 hover:bg-accent/40',
                                     errorFor('type') && 'border-destructive/60'
                                 )}
@@ -234,13 +227,14 @@ export const CreateIssue = ({projects, selectedProject, parentIssue, onSubmit, o
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
                         onDrop={handleDrop}
-                        className={`border-2 border-dashed rounded-lg p-6 text-center bg-secondary/30 hover:border-accent transition-colors backdrop-blur-sm ${
+                        className={cn(
+                            'flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-6 transition-colors',
                             isDragOver ? 'border-primary bg-primary/10' : 'border-border'
-                        }`}
+                        )}
                     >
-                        <Upload className="h-8 w-8 text-muted-foreground mx-auto mb-2"/>
-                        <p className="text-sm text-muted-foreground mb-2">
-                            {isDragOver ? 'Drop files here' : 'Drag and drop files here, or click to browse'}
+                        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <Upload aria-hidden className="size-4"/>
+                            {isDragOver ? 'Drop the files to add them' : 'Drag files here, or choose them from your device'}
                         </p>
                         <Input type="file" multiple onChange={handleFileUpload} className="hidden" id="file-upload"/>
                         <Button
@@ -249,41 +243,15 @@ export const CreateIssue = ({projects, selectedProject, parentIssue, onSubmit, o
                             size="sm"
                             onClick={() => document.getElementById("file-upload")?.click()}
                         >
-                            Choose Files
+                            Choose files
                         </Button>
                     </div>
 
-                    {attachments.length > 0 && (
-                        <div className="space-y-2">
-                            {attachments.map((file, index) => (
-                                <div
-                                    key={index}
-                                    className="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-border"
-                                >
-                                    <div className="flex-1 min-w-0">
-                                        <span className="text-sm truncate block">{file.name}</span>
-                                        <span className="text-xs text-muted-foreground">{formatFileSize(file.size)}</span>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        aria-label={`Remove ${file.name}`}
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => removeAttachment(index)}
-                                        className="text-muted-foreground ml-2"
-                                    >
-                                        <X className="h-4 w-4"/>
-                                    </Button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
+                    <PendingFiles files={attachments} onRemove={removeAttachment}/>
                 </div>
 
                 <Collapse open={!!submitError}>
-                    <p role="alert" className="whitespace-pre-line rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-                        {submitError}
-                    </p>
+                    <Notice tone="error">{submitError}</Notice>
                 </Collapse>
 
                 <div className="flex justify-end gap-3 pt-2">

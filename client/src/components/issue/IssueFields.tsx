@@ -57,7 +57,7 @@ export const Field = ({label, htmlFor, children, hint, error}: {
     </div>
 );
 
-const PRIORITIES: Array<{value: Post['priority']; dot: string}> = [
+export const PRIORITIES: Array<{value: Post['priority']; dot: string}> = [
     {value: 'Low', dot: 'bg-green-500'},
     {value: 'Medium', dot: 'bg-yellow-500'},
     {value: 'High', dot: 'bg-orange-500'},

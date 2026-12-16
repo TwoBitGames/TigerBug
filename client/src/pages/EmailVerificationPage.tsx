@@ -1,4 +1,5 @@
 import {useState, useEffect} from 'react';
+import {Notice} from '../components/ui/notice';
 import {useSearchParams, useNavigate} from 'react-router-dom';
 import {Button} from '../components/ui/button';
 import {Input} from '../components/ui/input';
@@ -140,17 +141,11 @@ export const EmailVerificationPage = () => {
                             </div>
 
                             {error && (
-                                <div
-                                    className="text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-md p-3">
-                                    {error}
-                                </div>
+                                <Notice tone="error">{error}</Notice>
                             )}
 
                             {success && (
-                                <div
-                                    className="text-green-400 text-sm bg-green-400/10 border border-green-400/20 rounded-md p-3">
-                                    {success}
-                                </div>
+                                <Notice tone="success">{success}</Notice>
                             )}
 
                             <div className="space-y-3">

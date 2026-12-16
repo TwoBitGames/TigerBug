@@ -129,8 +129,8 @@ export const ProjectGridSkeleton = () => (
 export const CommentsSkeleton = () => (
     <Loading label="Loading comments" className="space-y-4">
         {times(2, (i) => (
-            <div key={i} className="flex gap-4">
-                <Skeleton className="size-10 shrink-0 rounded-full"/>
+            <div key={i} className="flex gap-3">
+                <Skeleton className="mt-1 size-8 shrink-0 rounded-full"/>
                 <div className={cn(CARD, 'flex-1 space-y-3 p-4')}>
                     <Skeleton className="h-4 w-40"/>
                     <Skeleton className={cn('h-4', titleWidth(i))}/>
@@ -143,12 +143,9 @@ export const CommentsSkeleton = () => (
 export const ActivitiesSkeleton = () => (
     <Loading label="Loading activities">
         {times(4, (i) => (
-            <div key={i} className="flex items-start gap-4 pb-6">
-                <Skeleton className="size-8 shrink-0 rounded-full"/>
-                <div className="flex-1 space-y-2 pt-1">
-                    <Skeleton className={cn('h-4', titleWidth(i))}/>
-                    <Skeleton className="h-3 w-24"/>
-                </div>
+            <div key={i} className="flex items-center gap-3 pb-5">
+                <Skeleton className="size-7 shrink-0 rounded-full"/>
+                <Skeleton className={cn('h-4', titleWidth(i))}/>
             </div>
         ))}
     </Loading>

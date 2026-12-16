@@ -19,7 +19,7 @@ export const StatusIcon = ({status, className}: {status: Status; className?: str
 };
 
 export const StatusBadge = ({status}: {status: Status}) => {
-    const {icon: Icon, text, badge} = STATUS_STYLE[status];
+    const {icon: Icon, text, badge} = STATUS_STYLE[status] || STATUS_STYLE.Open;
     return (
         <Badge variant="outline" className={cn(text, badge)}>
             <Icon/>

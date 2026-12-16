@@ -1,9 +1,14 @@
 import {useState} from 'react';
-import {Eye, Edit3} from 'lucide-react';
-import {Button} from './ui/button';
+import {Eye, Pencil} from 'lucide-react';
+import {SegmentedControl} from './ui/segmented-control';
 import {Textarea} from './ui/textarea';
 import {MarkdownRenderer} from './MarkdownRenderer';
 import {cn} from '../lib/utils';
+
+const MODES = [
+    {value: 'edit', label: 'Edit', icon: <Pencil/>},
+    {value: 'preview', label: 'Preview', icon: <Eye/>},
+] as const;
 
 interface TextEditorWithPreviewProps {
     value: string;
@@ -53,56 +58,18 @@ export const TextEditorWithPreview = ({
                                 className="text-sm"
                             />
                         ) : (
-                            <div className="text-muted-foreground text-sm italic">
-                                Nothing to preview. Switch to edit mode to add content.
+                            <div className="text-muted-foreground text-sm">
+                                Nothing to preview
                             </div>
                         )}
                     </div>
                 )}
             </div>
 
-            {(
-                <div className="px-3 py-1.5 border-t border-border bg-muted/20 flex justify-between items-center">
-                    <div className="text-xs text-muted-foreground">
-                        Markdown supported
-                    </div>
-                    <div
-                        className="flex bg-background/90 backdrop-blur-sm rounded border border-border shadow-sm overflow-hidden">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setActiveTab('edit')}
-                            className={cn(
-                                "h-6 px-2 text-xs rounded-r-none border-r border-border transition-all",
-                                activeTab === 'edit'
-                                    ? "bg-primary text-primary-foreground border-primary shadow-sm hover:bg-primary/90"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                            )}
-                            disabled={disabled}
-                        >
-                            <Edit3 className="h-3 w-3"/>
-                            Edit
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setActiveTab('preview')}
-                            className={cn(
-                                "h-6 px-2 text-xs rounded-l-none transition-all",
-                                activeTab === 'preview'
-                                    ? "bg-primary text-primary-foreground border-primary shadow-sm hover:bg-primary/90"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                            )}
-                            disabled={disabled}
-                        >
-                            <Eye className="h-3 w-3"/>
-                            Preview
-                        </Button>
-                    </div>
-                </div>
-            )}
+            <div className="flex items-center justify-between border-t border-border bg-muted/20 px-3 py-1.5">
+                <span className="text-xs text-muted-foreground">Markdown supported</span>
+                <SegmentedControl label="Editor mode" size="sm" tone="subtle" value={activeTab} onChange={setActiveTab} options={MODES}/>
+            </div>
         </div>
     );
 };

@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {Button} from './ui/button';
 import {Input} from './ui/input';
 import {Label} from './ui/label';
+import {Notice} from './ui/notice';
 import {
     Dialog,
     DialogContent,
@@ -10,7 +11,7 @@ import {
     DialogTitle,
 } from './ui/dialog';
 import {useAuth} from '../contexts/AuthContext';
-import {Loader2, Rocket, Shield, Users, Settings} from 'lucide-react';
+import {Loader2} from 'lucide-react';
 
 interface OnboardingDialogProps {
     isOpen: boolean;
@@ -43,46 +44,13 @@ export const OnboardingDialog = ({isOpen, onClose}: OnboardingDialogProps) => {
     return (
         <Dialog open={isOpen} onOpenChange={() => {
         }}>
-            <DialogContent className="sm:max-w-[500px] bg-popover border-border">
-                <DialogHeader className="text-center space-y-4">
-                    <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
-                        <Rocket className="h-8 w-8 text-primary"/>
-                    </div>
-                    <DialogTitle className="text-2xl font-bold text-popover-foreground">
-                        Welcome to TigerBug!
-                    </DialogTitle>
-                    <DialogDescription className="text-muted-foreground text-base">
-                        Let's get you started by setting up your admin account. You'll be able to manage projects,
-                        users, and system settings.
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Welcome to TigerBug</DialogTitle>
+                    <DialogDescription>
+                        Create the admin account to get started. It can manage projects, users and all settings.
                     </DialogDescription>
                 </DialogHeader>
-
-                <div className="space-y-6 mt-6">
-                    <div className="grid grid-cols-1 gap-4">
-                        <div className="flex items-center space-x-3 p-3 bg-accent/50 rounded-lg">
-                            <Shield className="h-5 w-5 text-primary"/>
-                            <div>
-                                <h4 className="font-medium text-foreground">Admin Privileges</h4>
-                                <p className="text-sm text-muted-foreground">Full system access and user management</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center space-x-3 p-3 bg-accent/50 rounded-lg">
-                            <Users className="h-5 w-5 text-primary"/>
-                            <div>
-                                <h4 className="font-medium text-foreground">Project Management</h4>
-                                <p className="text-sm text-muted-foreground">Create and manage projects and team
-                                    members</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center space-x-3 p-3 bg-accent/50 rounded-lg">
-                            <Settings className="h-5 w-5 text-primary"/>
-                            <div>
-                                <h4 className="font-medium text-foreground">System Configuration</h4>
-                                <p className="text-sm text-muted-foreground">Configure SMTP and other system
-                                    settings</p>
-                            </div>
-                        </div>
-                    </div>
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div className="space-y-2">
@@ -112,34 +80,18 @@ export const OnboardingDialog = ({isOpen, onClose}: OnboardingDialogProps) => {
                         </div>
 
                         {error && (
-                            <div className="text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-md p-3">
-                                {error}
-                            </div>
+                            <Notice tone="error">{error}</Notice>
                         )}
 
                         <Button
                             type="submit"
                             disabled={isLoading}
-                            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-3"
+                            className="w-full"
                         >
-                            {isLoading ? (
-                                <div className="flex items-center justify-center space-x-2">
-                                    <Loader2 className="animate-spin"/>
-                                    <span>Setting up...</span>
-                                </div>
-                            ) : (
-                                <div className="flex items-center justify-center space-x-2">
-                                    <Rocket className="h-4 w-4"/>
-                                    <span>Create Admin Account & Get Started</span>
-                                </div>
-                            )}
+                            {isLoading && <Loader2 className="animate-spin"/>}
+                            Create admin account
                         </Button>
                     </form>
-
-                    <div className="text-center text-sm text-muted-foreground">
-                        This will be the first account in your system and will have full administrative privileges.
-                    </div>
-                </div>
             </DialogContent>
         </Dialog>
     );

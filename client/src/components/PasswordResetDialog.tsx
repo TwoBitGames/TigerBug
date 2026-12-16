@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {Notice} from './ui/notice';
 import {Button} from './ui/button';
 import {Input} from './ui/input';
 import {Label} from './ui/label';
@@ -110,11 +111,7 @@ export const PasswordResetDialog = ({open, onOpenChange}: PasswordResetDialogPro
                     </form>
                 ) : (
                     <div className="space-y-4">
-                        <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
-                            <p className="text-green-800 dark:text-green-200 text-sm">
-                                Email sent successfully! Please check your inbox and spam folder.
-                            </p>
-                        </div>
+                        <Notice tone="success">The email was sent. Please check your inbox and spam folder.</Notice>
 
                         <Button
                             onClick={handleClose}

@@ -1,4 +1,5 @@
 import {useState, useRef} from 'react';
+import {Notice} from './ui/notice';
 import {useAuth} from '../contexts/AuthContext';
 import {Button} from './ui/button';
 import {Input} from './ui/input';
@@ -208,9 +209,7 @@ export function ProfileDialog({isOpen, onClose}: ProfileDialogProps) {
                         </div>
                     </div>
                     {error && (
-                        <div className="text-sm text-red-600 mb-4">
-                            {error}
-                        </div>
+                        <Notice tone="error" className="mb-4">{error}</Notice>
                     )}
                     <DialogFooter>
                         <Button

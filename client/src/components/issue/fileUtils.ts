@@ -16,32 +16,9 @@ export const isTextFile = (filename: string): boolean => {
     return textExtensions.includes(ext);
 };
 
-export const getFileIcon = (filename: string): string => {
-    if (isImageFile(filename)) {
-        return '🖼️';
-    }
-    if (isTextFile(filename)) {
-        return '📝';
-    }
-    const ext = filename.toLowerCase().substring(filename.lastIndexOf('.'));
-    switch (ext) {
-        case '.pdf':
-            return '📄';
-        case '.zip':
-        case '.rar':
-            return '📦';
-        case '.doc':
-        case '.docx':
-            return '📝';
-        case '.txt':
-            return '📃';
-        default:
-            return '📎';
-    }
-};
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 export const validateFiles = (files: File[]): { valid: File[], invalid: File[] } => {
-    const maxSize = 10 * 1024 * 1024;
     const allowedTypes = [
         'image/jpeg', 'image/png', 'image/gif', 'image/webp',
         'text/plain', 'application/pdf', 'application/zip',
@@ -53,7 +30,7 @@ export const validateFiles = (files: File[]): { valid: File[], invalid: File[] }
     const invalid: File[] = [];
 
     files.forEach(file => {
-        if (file.size <= maxSize && allowedTypes.includes(file.type)) {
+        if (file.size <= MAX_FILE_SIZE && allowedTypes.includes(file.type)) {
             valid.push(file);
         } else {
             invalid.push(file);
@@ -61,6 +38,11 @@ export const validateFiles = (files: File[]): { valid: File[], invalid: File[] }
     });
 
     return {valid, invalid};
+};
+
+export const describeInvalidFiles = (files: File[]): string => {
+    const reasons = files.map((file) => `- ${file.name} (${file.size > MAX_FILE_SIZE ? 'larger than 10 MB' : 'file type not supported'})`);
+    return `Some files were not added:\n${reasons.join('\n')}`;
 };
 
 export const formatFileSize = (bytes: number): string => {

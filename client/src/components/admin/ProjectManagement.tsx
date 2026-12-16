@@ -9,6 +9,9 @@ import {Textarea} from '../ui/textarea';
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger} from '../ui/dialog';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '../ui/dropdown-menu';
 import {ProjectLogo} from '../ui/project-logo';
+import {EmptyState} from '../ui/states';
+import {UserAvatar} from '../ui/user-avatar';
+import {Badge} from '../ui/badge';
 import {LabelInput} from '../ui/label-input';
 import {AdminSectionSkeleton, TableSkeleton} from '../ui/skeletons';
 import {ADMIN_SECTIONS} from './sections';
@@ -21,6 +24,7 @@ import {adminApi, projectsApi} from '@/services/api.ts';
 import type {Project, ProjectMembership, CreateProjectData, User} from '@/types';
 import {
     Plus,
+    FolderPlus,
     Calendar,
     Users,
     UserPlus,
@@ -429,18 +433,26 @@ export const ProjectManagement = () => {
                 {projects.map((project) => (
                     <Card
                         key={project.id}
-                        className={`cursor-pointer transition-all hover:shadow-md ${
+                        className={`relative transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-md ${
                             selectedProject?.id === project.id ? 'ring-2 ring-primary' : ''
                         }`}
-                        onClick={() => loadProjectMembers(project)}
                     >
                         <CardHeader className="pb-3">
                             <div className="flex justify-between items-start">
                                 <div className="flex items-center space-x-3">
                                     <ProjectLogo project={project} size="md" />
-                                    <CardTitle className="text-lg">{project.name}</CardTitle>
+                                    <CardTitle className="text-lg">
+                                        <button
+                                            type="button"
+                                            aria-pressed={selectedProject?.id === project.id}
+                                            onClick={() => loadProjectMembers(project)}
+                                            className="cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                                        >
+                                            {project.name}
+                                        </button>
+                                    </CardTitle>
                                 </div>
-                                <div className="flex items-center gap-1">
+                                <div className="relative z-10 flex items-center gap-1">
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <Button 
@@ -473,7 +485,7 @@ export const ProjectManagement = () => {
                                                     e.stopPropagation();
                                                     handleDeleteLogo(project);
                                                 }}>
-                                                    <X className="h-4 w-4 mr-2"/>
+                                                    <X className="h-4 w-4"/>
                                                     Remove Logo
                                                 </DropdownMenuItem>
                                             )}
@@ -513,23 +525,12 @@ export const ProjectManagement = () => {
             </div>
 
             {projects.length === 0 && (
-                <Card className="text-center py-12">
-                    <CardContent>
-                        <div className="flex flex-col items-center gap-4">
-                            <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center">
-                                <Plus className="h-8 w-8 text-muted-foreground"/>
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-semibold">No projects yet</h3>
-                                <p className="text-muted-foreground">Get started by creating your first project</p>
-                            </div>
-                            <Button onClick={() => setIsCreateDialogOpen(true)}>
-                                <Plus className="h-4 w-4"/>
-                                Create Project
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
+                <EmptyState
+                    icon={<FolderPlus/>}
+                    title="No projects yet"
+                    description="Issues, members and crash reports all belong to a project."
+                    action={<Button onClick={() => setIsCreateDialogOpen(true)}><Plus/>Create Project</Button>}
+                />
             )}
 
             {selectedProject && (
@@ -538,9 +539,6 @@ export const ProjectManagement = () => {
                     <CardHeader>
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                                    <Users className="h-5 w-5 text-primary"/>
-                                </div>
                                 <div>
                                     <CardTitle>Team of {selectedProject.name}</CardTitle>
                                     <CardDescription>
@@ -610,9 +608,10 @@ export const ProjectManagement = () => {
                                                 {showResults && searchResults.length > 0 && !selectedUser && (
                                                     <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-y-auto">
                                                         {searchResults.map((user) => (
-                                                            <div
+                                                            <button
                                                                 key={user.id}
-                                                                className="p-2 cursor-pointer hover:bg-accent hover:text-accent-foreground border-b border-border last:border-b-0"
+                                                                type="button"
+                                                                className="block w-full cursor-pointer border-b border-border p-2 text-left outline-none last:border-b-0 hover:bg-accent focus-visible:bg-accent"
                                                                 onClick={() => {
                                                                     setSelectedUser(user);
                                                                     setUserSearchTerm(user.username);
@@ -621,7 +620,7 @@ export const ProjectManagement = () => {
                                                             >
                                                                 <div className="font-medium">{user.username}</div>
                                                                 <div className="text-sm text-muted-foreground">{user.email}</div>
-                                                            </div>
+                                                            </button>
                                                         ))}
                                                     </div>
                                                 )}
@@ -675,17 +674,13 @@ export const ProjectManagement = () => {
                                         <TableRow key={member.id}>
                                             <TableCell>
                                                 <div className="flex items-center gap-3">
-                                                    <div
-                                                        className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
-                                                        {member.user.username.charAt(0).toUpperCase()}
-                                                    </div>
+                                                    <UserAvatar user={member.user} className="size-8" fallbackClassName="text-xs font-medium"/>
                                                     <div>
-                                                        <div className="font-medium">{member.user.username}</div>
+                                                        <div className="flex items-center gap-2 font-medium">
+                                                            {member.user.username}
+                                                            {member.user.is_admin && <Badge variant="secondary">Admin</Badge>}
+                                                        </div>
                                                         <div className="text-sm text-muted-foreground">{member.user.email}</div>
-                                                        {member.user.is_admin && (
-                                                            <div className="text-xs text-muted-foreground">System
-                                                                Admin</div>
-                                                        )}
                                                     </div>
                                                 </div>
                                             </TableCell>
@@ -706,23 +701,12 @@ export const ProjectManagement = () => {
                             </Table>
                             </div>
                         ) : (
-                            <div className="text-center py-8">
-                                <div className="flex flex-col items-center gap-4">
-                                    <div className="w-12 h-12 bg-muted rounded-full flex items-center justify-center">
-                                        <Users className="h-6 w-6 text-muted-foreground"/>
-                                    </div>
-                                    <div>
-                                        <h3 className="font-semibold">No members found</h3>
-                                        <p className="text-sm text-muted-foreground">
-                                            This project doesn't have any members yet.
-                                        </p>
-                                    </div>
-                                    <Button onClick={() => setIsAddMemberDialogOpen(true)}>
-                                        <UserPlus className="h-4 w-4"/>
-                                        Add First Member
-                                    </Button>
-                                </div>
-                            </div>
+                            <EmptyState
+                                icon={<Users/>}
+                                title="No members yet"
+                                description="Only admins can manage the issues of this project."
+                                action={<Button onClick={() => setIsAddMemberDialogOpen(true)}><UserPlus/>Add Member</Button>}
+                            />
                         )}
                     </CardContent>
                 </Card>

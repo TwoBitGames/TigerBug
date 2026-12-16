@@ -1,7 +1,7 @@
 import {UserIcon, Target, Clock, Calendar, Hash} from 'lucide-react';
 import {Card, CardContent} from '../ui/card';
 import {Badge} from '../ui/badge';
-import {Avatar, AvatarFallback, AvatarImage} from '../ui/avatar';
+import {UserAvatar} from '../ui/user-avatar';
 import {Separator} from '../ui/separator';
 import {formatDueDate} from '@/lib/dates';
 import type {Post} from '@/types';
@@ -20,15 +20,7 @@ export const IssueMetadata = ({issue}: IssueMetadataProps) => {
             label: 'Assignee',
             content: (
                 <div className="flex items-center space-x-2">
-                    <Avatar className="h-4 w-4">
-                        <AvatarImage
-                            src={issue.assignee.profile_picture || undefined}
-                            alt={issue.assignee.username}
-                        />
-                        <AvatarFallback className="text-xs">
-                            {issue.assignee.username.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                    </Avatar>
+                    <UserAvatar user={issue.assignee} className="size-5" fallbackClassName="text-[10px]"/>
                     <span className="text-sm text-foreground">{issue.assignee.username}</span>
                 </div>
             )

@@ -20,7 +20,6 @@ export const IssuePage = () => {
                 backLabel={state?.fromTodo ? 'Back to To-Do' : 'Back to Issues'}
                 onBack={handleBack}
                 onDeleted={() => navigate(`/projects/${projectId}`, {replace: true})}
-                onNavigateToIssue={(id) => navigate(`/projects/${projectId}/issues/${id}`)}
                 onCreateSubIssue={(id) => navigate(`/projects/${projectId}/create-issue?parent=${id}`)}
             />
         </main>

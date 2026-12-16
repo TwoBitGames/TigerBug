@@ -1,5 +1,5 @@
 import {DialogSkeleton} from '../ui/skeletons';
-import {Download, X, FileText} from 'lucide-react';
+import {Download, FileX, Trash2} from 'lucide-react';
 import {useState, useEffect} from 'react';
 import {
     Dialog,
@@ -8,9 +8,10 @@ import {
     DialogTitle,
 } from '../ui/dialog';
 import {Button} from '../ui/button';
+import {EmptyState} from '../ui/states';
 import {attachmentsApi} from '@/services/api';
 import type {Attachment} from '@/types';
-import {isImageFile, isTextFile} from './fileUtils';
+import {formatFileSize, isImageFile, isTextFile} from './fileUtils';
 
 interface AttachmentDialogProps {
     isOpen: boolean;
@@ -67,7 +68,7 @@ export const AttachmentDialog = ({
 
         if (isImageFile(attachment.original_filename)) {
             return (
-                <div className="flex items-center justify-center p-4">
+                <div className="flex items-center justify-center rounded-lg bg-muted/50">
                     <img
                         src={attachment.url}
                         alt={attachment.original_filename}
@@ -85,26 +86,16 @@ export const AttachmentDialog = ({
             }
 
             if (previewError) {
-                return (
-                    <div className="p-4">
-                        <div className="flex items-center justify-center p-8 border border-red-500/20 rounded-lg bg-red-500/10">
-                            <div className="text-center">
-                                <FileText className="h-12 w-12 text-red-400 mx-auto mb-2" />
-                                <div className="text-red-400 font-medium">Preview not available</div>
-                                <div className="text-red-300 text-sm mt-1">{previewError}</div>
-                            </div>
-                        </div>
-                    </div>
-                );
+                return <EmptyState icon={<FileX/>} title="The preview could not be loaded" description={previewError}/>;
             }
 
             if (textPreview) {
                 return (
-                    <div className="p-4 w-full">
+                    <div className="w-full min-w-0">
                         <div className="bg-muted/30 rounded-lg border border-border overflow-hidden w-full">
                             <div className="bg-muted/60 px-3 py-2 border-b border-border">
                                 <div className="text-xs text-muted-foreground">
-                                    {textPreview.size} bytes
+                                    {formatFileSize(textPreview.size)}
                                 </div>
                             </div>
                             <div className="max-h-[60vh] overflow-auto w-full">
@@ -118,34 +109,26 @@ export const AttachmentDialog = ({
             }
         }
 
-        return (
-            <div className="flex items-center justify-center p-8">
-                <div className="text-center">
-                    <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
-                    <div className="text-muted-foreground">Preview not available for this file type</div>
-                </div>
-            </div>
-        );
+        return <EmptyState icon={<FileX/>} title="No preview for this file type"/>;
     };
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-4xl max-h-[90vh] bg-zinc-900/95 border-zinc-800">
+            <DialogContent className="max-h-[90vh] sm:max-w-4xl">
                 <DialogHeader>
-                    <DialogTitle className="text-zinc-100">
+                    <DialogTitle className="truncate pr-6 leading-normal">
                         {attachment?.original_filename}
                     </DialogTitle>
                 </DialogHeader>
                 
                 {renderContent()}
                 
-                <div className="flex justify-center space-x-2 pb-4">
+                <div className="flex justify-end gap-2">
                     <Button
                         variant="outline"
                         onClick={() => attachment && onDownload(attachment)}
-                        className="border-zinc-600 text-zinc-300 hover:bg-zinc-700"
                     >
-                        <Download className="h-4 w-4"/>
+                        <Download/>
                         Download
                     </Button>
                     {canEdit && attachment && (
@@ -155,9 +138,9 @@ export const AttachmentDialog = ({
                                 onDelete(attachment.id);
                                 onClose();
                             }}
-                            className="border-red-600 text-red-400 hover:bg-red-700/20"
+                            className="text-destructive hover:text-destructive"
                         >
-                            <X className="h-4 w-4 mr-2"/>
+                            <Trash2/>
                             Delete
                         </Button>
                     )}
