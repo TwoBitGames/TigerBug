@@ -1,0 +1,31 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**']
+  pull_request:
+    paths-ignore: ['docs/**']
+
+env:
+  REGISTRY: pkg.twobit-games.com
+  IMAGE: pkg.twobit-games.com/oss/tigerbug
+
+jobs:
+  image:
+    runs-on: docker
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v6
+      - name: Enable ARM builds
+        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - name: Log in to the registry
+        if: github.event_name == 'push'
+        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login -u ci-bot --password-stdin "$REGISTRY"
+      - name: Build
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then PUSH=--push; fi
+          docker build --pull --provenance=false $PUSH \
+            --platform linux/amd64,linux/arm64 \
+            -t "$IMAGE:${GITHUB_SHA::8}" \
+            -t "$IMAGE:main" \
+            -t "$IMAGE:latest" .

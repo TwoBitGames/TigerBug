@@ -40,8 +40,8 @@ export default defineConfig({
             ]
         },
         editLink: {
-            pattern: 'https://github.com/TwoBitGames/TigerBug/edit/main/docs/:path',
-            text: 'Edit this page on GitHub'
+            pattern: 'https://git.twobit-games.com/oss/TigerBug/_edit/main/docs/:path',
+            text: 'Edit this page'
         },
         socialLinks: [
             {icon: 'github', link: 'https://github.com/TwoBitGames/TigerBug'}

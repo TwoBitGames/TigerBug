@@ -12,7 +12,7 @@ mkdir -p tigerbug-data
 cat > docker-compose.yml <<'YML'
 services:
   tigerbug:
-    image: ghcr.io/twobitgames/tigerbug:latest
+    image: pkg.twobit-games.com/oss/tigerbug:latest
     container_name: tigerbug
     restart: unless-stopped
     ports:

@@ -1,0 +1,26 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+
+jobs:
+  publish:
+    runs-on: docker
+    container:
+      image: node:22
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v6
+      - run: npm install -g pnpm@10
+      - run: pnpm install --frozen-lockfile
+        working-directory: docs
+      - run: pnpm run build
+        working-directory: docs
+      - name: Publish to Pages
+        uses: https://codeberg.org/git-pages/action@v2
+        with:
+          site: https://oss.pages.twobit-games.com/TigerBug/
+          token: ${{ forge.token }}
+          source: docs/.vitepress/dist/
+          pretty-urls: true

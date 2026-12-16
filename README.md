@@ -42,7 +42,7 @@ Easiest way is with Docker:
 ```yaml
 services:
   tigerbug:
-    image: ghcr.io/twobitgames/tigerbug:latest
+    image: pkg.twobit-games.com/oss/tigerbug:latest
     ports:
       - "9840:9840"
     volumes:
